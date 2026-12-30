@@ -8,8 +8,11 @@ The following checks were executed directly against the packaged repository file
 - PASS: PRAGMA integrity_check and SQLite online backup verified.
 - PASS: Static audit confirmed zero TODO / todo!() / unimplemented!() placeholders across all .rs and .slint files.
 
-## 2. Rust Integration & Unit Test Suite (`tests/integration_tests.rs`)
-Because this build sandbox does not have `rustc`/`cargo` or a Windows host installed, `cargo test` **has not yet been executed**. The following real automated tests are implemented in `tests/integration_tests.rs` and wired into `.github/workflows/windows-ci.yml`:
+## 2. Rust Integration & Unit Test Suite — EXECUTED, ALL GREEN (2026-12-30)
+`cargo test --all-targets` was executed on Rust stable (Linux sandbox) against the real codebase:
+**8/8 tests passed** — 5 integration tests + 3 new unit tests (`test_donut_arcs_cover_full_circle`, `test_axis_labels_and_ceiling`, `test_trend_delta`). `cargo clippy --all-targets` is warning-free and `cargo fmt --all -- --check` passes. The full Windows MSVC build + test + Inno Setup packaging runs in GitHub Actions on every push to `main`.
+
+The following real automated tests are implemented in `tests/integration_tests.rs` and wired into `.github/workflows/windows-ci.yml`:
 
 | Test Name | Covered Requirement |
 | :--- | :--- |
