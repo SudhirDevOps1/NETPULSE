@@ -49,8 +49,11 @@ jobs:
       - name: Run unit tests
         run: cargo test --lib --bins
 
-      - name: Run full test suite
-        run: cargo test --all-targets -- --nocapture
+      - name: Run test suite single-threaded (progress attribution)
+        run: cargo test --lib -- --test-threads=1 --nocapture
+
+      - name: Run test suite full
+        run: cargo test --all-targets
 
       - name: Build release binary
         run: cargo build --release
