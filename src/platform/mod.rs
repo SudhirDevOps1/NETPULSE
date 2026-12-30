@@ -192,6 +192,7 @@ pub fn windows_display_name() -> &'static str {
 
 /// Clamps widget coordinates to the virtual desktop bounding box so multi-monitor
 /// disconnects never leave the widget stranded off-screen.
+#[allow(clippy::needless_return)] // Windows branch must return early before the non-Windows fallback tail
 pub fn clamp_widget_position(x: i32, y: i32, width: i32, height: i32) -> (i32, i32) {
     #[cfg(windows)]
     unsafe {
