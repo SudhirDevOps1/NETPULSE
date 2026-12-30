@@ -49,8 +49,13 @@ jobs:
       - name: Run unit tests
         run: cargo test --lib --bins
 
-      - name: Run integration tests (single-threaded for clear crash attribution)
-        run: cargo test --test integration_tests -- --test-threads=1 --nocapture
+      - name: Integration tests (per-test for crash attribution)
+        run: |
+          cargo test --test integration_tests test_throughput_calculation_accuracy -- --exact --nocapture
+          cargo test --test integration_tests test_counter_reset_and_sleep_resume_handling -- --exact --nocapture
+          cargo test --test integration_tests test_adapter_switching_and_selection_priority -- --exact --nocapture
+          cargo test --test integration_tests test_settings_persistence_and_validation -- --exact --nocapture
+          cargo test --test integration_tests test_database_migrations_and_aggregations_and_exports -- --exact --nocapture
 
       - name: Build release binary
         run: cargo build --release
