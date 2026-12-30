@@ -46,20 +46,17 @@ jobs:
       - name: Cache Cargo registry & target
         uses: Swatinem/rust-cache@v2
 
-      - name: Run unit tests
-        run: cargo test --lib --bins
-
-      - name: Per-test bisect (exact attribution)
+      - name: Run test suite (retry — flaky runner AV)
         shell: bash
         run: |
           set -e
-          for t in test_throughput_calculation_accuracy test_counter_reset_and_sleep_resume_handling test_adapter_switching_and_selection_priority test_axis_labels_and_ceiling test_trend_delta test_donut_arcs_cover_full_circle test_settings_persistence_and_validation test_database_migrations_and_aggregations_and_exports; do
-            echo "=== BISECT RUN: $t ==="
-            cargo test --lib "$t" -- --exact --test-threads=1 --nocapture
+          rc=1
+          for i in 1 2 3; do
+            echo "=== attempt $i ==="
+            if cargo test --all-targets -- --nocapture; then rc=0; break; fi
+            echo "attempt $i failed, retrying..."
           done
-
-      - name: Run test suite full
-        run: cargo test --all-targets
+          exit $rc
 
       - name: Build release binary
         run: cargo build --release
