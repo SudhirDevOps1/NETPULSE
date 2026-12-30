@@ -1,0 +1,91 @@
+name: NetPulse Windows CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  check-format-and-lint:
+    name: Format & Clippy (Windows)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+
+  test-and-build:
+    name: Test, Release Build & Setup.exe (Windows x64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run unit and integration tests
+        run: cargo test --all-targets -- --nocapture
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Create LICENSE for installer
+        shell: pwsh
+        run: |
+          if (-not (Test-Path LICENSE)) {
+            Set-Content -Path LICENSE -Value "MIT License`n`nCopyright (c) 2026 NetPulse Contributors`n`nPermission is hereby granted, free of charge, to any person obtaining a copy`nof this software and associated documentation files (the ""Software""), to deal`nin the Software without restriction, including without limitation the rights`nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell`ncopies of the Software."
+          }
+
+      - name: Build setup.exe installer (Inno Setup)
+        shell: cmd
+        run: '"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss'
+
+      - name: Upload NetPulse portable exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: netpulse-windows-x64-exe
+          path: target/release/netpulse.exe
+          retention-days: 14
+
+      - name: Upload NetPulse setup.exe installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: netpulse-windows-x64-setup
+          path: dist/NetPulse-Setup-*.exe
+          retention-days: 14
+
+      - name: Release setup.exe on main push
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: NetPulse v1.0.0
+          files: dist/NetPulse-Setup-*.exe
+          overwrite_files: true
+          make_latest: true

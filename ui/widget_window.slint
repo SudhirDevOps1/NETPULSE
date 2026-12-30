@@ -1,0 +1,98 @@
+import { Palette } from "theme.slint";
+
+export component WidgetWindow inherits Window {
+    title: "NetPulse Widget";
+    always-on-top: true;
+    no-frame: true;
+    background: transparent;
+    preferred-width: 264px;
+    preferred-height: 78px;
+
+    in property <string> download_text: "0.0 Mbps";
+    in property <string> upload_text: "0.0 Mbps";
+    in property <string> latency_text: "-- ms";
+    in property <string> today_total_text: "0 B";
+    in property <string> adapter_label: "Wi-Fi";
+    in property <bool> connected: false;
+    in property <bool> compact_mode: true;
+    in property <float> opacity_level: 0.92;
+    in property <bool> locked: false;
+
+    callback open_dashboard();
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: 14px;
+        background: #0b1228;
+        border-width: 1px;
+        border-color: root.connected ? Palette.border_glow : Palette.accent_red;
+        opacity: root.opacity_level;
+
+        TouchArea {
+            double-clicked => { root.open_dashboard(); }
+        }
+
+        if root.compact_mode : VerticalLayout {
+            padding: 10px;
+            spacing: 4px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: "↓ " + root.download_text;
+                    color: Palette.accent_blue;
+                    font-size: 14px;
+                    font-weight: 700;
+                }
+                Text {
+                    text: "↑ " + root.upload_text;
+                    color: Palette.accent_purple;
+                    font-size: 14px;
+                    font-weight: 700;
+                }
+            }
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: (root.connected ? "● " : "○ ") + root.latency_text;
+                    color: root.connected ? Palette.accent_emerald : Palette.accent_red;
+                    font-size: 11px;
+                    font-weight: 600;
+                }
+                Text {
+                    text: "Today: " + root.today_total_text;
+                    color: Palette.text_secondary;
+                    font-size: 11px;
+                }
+            }
+        }
+
+        if !root.compact_mode : VerticalLayout {
+            padding: 14px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: "NetPulse Live";
+                    color: Palette.text_primary;
+                    font-size: 13px;
+                    font-weight: 700;
+                }
+                Text {
+                    text: root.connected ? "Online" : "Offline";
+                    color: root.connected ? Palette.accent_emerald : Palette.accent_red;
+                    font-size: 12px;
+                    font-weight: 700;
+                }
+            }
+
+            Text { text: "Download: " + root.download_text; color: Palette.accent_blue; font-size: 16px; font-weight: 700; }
+            Text { text: "Upload:   " + root.upload_text; color: Palette.accent_purple; font-size: 16px; font-weight: 700; }
+            Text { text: "Latency:  " + root.latency_text + "  |  Today: " + root.today_total_text; color: Palette.text_secondary; font-size: 12px; }
+            Text { text: "Adapter:  " + root.adapter_label + (root.locked ? " (Locked)" : ""); color: Palette.text_muted; font-size: 11px; }
+        }
+    }
+}

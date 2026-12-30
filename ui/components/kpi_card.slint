@@ -1,0 +1,123 @@
+import { Palette } from "../theme.slint";
+
+// Premium KPI stat card: icon tile + title, live value, real trend badge,
+// and a sparkline drawn from actual recorded measurements.
+export component KpiCard inherits Rectangle {
+    in property <string> title;
+    in property <string> value;
+    in property <string> unit;
+    in property <string> icon: "↓";
+    in property <string> delta_text: "";
+    in property <bool> delta_up: true;
+    in property <bool> delta_good: true;
+    in property <bool> show_delta: true;
+    in property <string> spark_path: "";
+    in property <color> accent: Palette.accent_blue;
+    in property <color> tile_bg: #14335f;
+
+    background: Palette.bg_card;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: Palette.border_subtle;
+    drop-shadow-blur: 12px;
+    drop-shadow-color: #00000033;
+    min-height: 128px;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+
+            Rectangle {
+                width: 42px;
+                height: 42px;
+                border-radius: 10px;
+                background: root.tile_bg;
+
+                Text {
+                    width: 100%;
+                    height: 100%;
+                    text: root.icon;
+                    color: root.accent;
+                    font-size: 20px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            VerticalLayout {
+                padding-top: 1px;
+                spacing: 0px;
+
+                Text {
+                    text: root.title;
+                    color: Palette.text_secondary;
+                    font-size: 13px;
+                    font-weight: 600;
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+
+                    Text {
+                        text: root.value;
+                        color: Palette.text_primary;
+                        font-size: 26px;
+                        font-weight: 800;
+                    }
+
+                    Text {
+                        text: root.unit;
+                        color: root.accent;
+                        font-size: 13px;
+                        font-weight: 600;
+                        vertical-alignment: bottom;
+                    }
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+
+            if root.show_delta && root.delta_text != "" : Rectangle {
+                y: 2px;
+                width: 70px;
+                height: 24px;
+                border-radius: 12px;
+                background: root.delta_good ? #0e3a2f66 : #3a161666;
+
+                Text {
+                    width: 100%;
+                    height: 100%;
+                    text: (root.delta_up ? "▲ " : "▼ ") + root.delta_text;
+                    color: root.delta_good ? Palette.accent_emerald : Palette.accent_red;
+                    font-size: 11px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            clip: true;
+
+            Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 150;
+                viewbox-height: 34;
+                stroke: root.accent;
+                stroke-width: 2px;
+                commands: root.spark_path;
+            }
+        }
+    }
+}

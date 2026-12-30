@@ -1,0 +1,50 @@
+# NetPulse — Monitor. Analyze. Understand.
+
+**NetPulse** is a native Windows 10/11 desktop internet speed and network monitoring application built with **Rust**, **Slint**, **Windows IP Helper APIs (`windows` crate)**, and **local SQLite**.
+
+![NetPulse Dashboard](docs/screenshots/dashboard.png)
+
+## Key Features
+
+- **Real Windows Network Monitoring**: Reads 64-bit `MIB_IF_ROW2` byte counters via `GetIfTable2` and IP/gateway metadata via `GetAdaptersAddresses`. Handles counter resets, adapter switching, and sleep/resume without fake spikes.
+- **Interface Throughput vs. Internet Connectivity**: Separates local adapter RX/TX byte counters from external internet reachability verified via native `IcmpSendEcho` (with TCP-443 fallback).
+- **Premium Neon Dashboard UI**: Dashboard (4 live KPI cards with real sparklines & trend deltas, real-time graph with 1m/5m/1h/1d/1w range chips and true Mbps axis labels, Wi-Fi connection card with SSID/band/signal strength, donut usage overview, period-backed statistics card, Quick Tools), Statistics, History, Network, Tools hub, Diagnostics, Manual Speed Test, Desktop Widget Controls, Reports, Settings, and About pages. Dark navy ⇄ light theme toggle, both persisted.
+- **Native Wi-Fi Enrichment**: Real SSID, band (2.4/5/6 GHz) and signal strength from the Windows WLAN API (`wlanapi`), plus cached on-demand ISP/public-IP lookup via ipinfo.io (single request, never polled).
+- **Floating Always-On-Top Desktop Widget**: Lightweight secondary Slint window sharing the single background monitoring engine. Supports compact/expanded modes, configurable opacity (`WS_EX_LAYERED`), position lock, click-through (`WS_EX_TRANSPARENT`), and multi-monitor coordinate clamping.
+- **Local Historical Analytics (SQLite WAL)**: Batched writes (flushed every 5s or 32 samples) with indexed queries for Today, Yesterday, Last 7 Days, Last 30 Days, Current/Previous Month, Current/Previous Year, and Custom Date Ranges.
+- **Diagnostics & Manual Speed Test**: Real ICMP ping with packet loss & RFC-3550 jitter, DNS lookup timing, full connectivity audit, and on-demand HTTPS speed tests (never run in the background).
+- **Privacy-First & No Admin Required**: Uses an `asInvoker` Windows manifest, stores all data locally in `%LOCALAPPDATA%\NetPulse`, and registers optional auto-start in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+
+## Build & Installation (Windows 10/11 x64)
+
+### Prerequisites
+- Rust `1.80+` (`rustup` with `x86_64-pc-windows-msvc` toolchain)
+- Visual Studio Build Tools (C++ workload for MSVC linker)
+
+### Install setup.exe (recommended)
+1. Open the repo on GitHub → **Actions → NetPulse Windows CI → test-and-build** → download the `netpulse-windows-x64-setup` artifact, or grab `NetPulse-Setup-1.0.0-x64.exe` from **Releases**.
+2. Run the installer — per-user install supported (no admin required). Optionally enable desktop icon and auto-start during setup.
+
+### Build & Run from source
+```powershell
+git clone <your-repo-url>
+cd netpulse
+cargo test --all-targets
+cargo build --release
+.\target\release\netpulse.exe
+```
+
+### Build setup.exe locally
+```powershell
+cargo build --release
+# Install Inno Setup 6, then:
+ISCC.exe installer.iss   # outputs dist\NetPulse-Setup-1.0.0-x64.exe
+```
+
+### Continuous Integration
+GitHub Actions workflow (`.github/workflows/windows-ci.yml`) automatically runs `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`, builds `netpulse.exe`, packages `NetPulse-Setup-1.0.0-x64.exe` via Inno Setup, uploads both as artifacts, and publishes the installer to GitHub Releases on `main` pushes.
+
+## Documentation
+- [Architecture & Design Decisions](docs/ARCHITECTURE.md)
+- [Performance & Profiling Report](docs/PERFORMANCE_REPORT.md)
+- [Testing & Verification Report](docs/TESTING_REPORT.md)

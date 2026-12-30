@@ -1,0 +1,215 @@
+use crate::error::Result;
+use tracing::info;
+
+/// Configures Windows per-user auto-start via `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+/// without requiring administrator privileges.
+#[cfg(windows)]
+pub fn set_start_with_windows(enabled: bool) -> Result<()> {
+    use crate::error::NetPulseError;
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::System::Registry::{
+        RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
+        KEY_SET_VALUE, REG_SZ,
+    };
+
+    let subkey: Vec<u16> = OsStr::new(r"Software\Microsoft\Windows\CurrentVersion\Run")
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let value_name: Vec<u16> = OsStr::new("NetPulse")
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+
+    unsafe {
+        let mut hkey = HKEY::default();
+        let status = RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            PCWSTR(subkey.as_ptr()),
+            0,
+            KEY_SET_VALUE,
+            &mut hkey,
+        );
+        if status.is_err() {
+            return Err(NetPulseError::WindowsApi(format!(
+                "Failed to open HKCU Run registry key: {status:?}"
+            )));
+        }
+
+        if enabled {
+            let exe = std::env::current_exe()?;
+            let cmd = format!("\"{}\" --minimized", exe.display());
+            let data: Vec<u16> = OsStr::new(&cmd)
+                .encode_wide()
+                .chain(std::iter::once(0))
+                .collect();
+            let byte_slice = std::slice::from_raw_parts(data.as_ptr() as *const u8, data.len() * 2);
+            let set_res = RegSetValueExW(
+                hkey,
+                PCWSTR(value_name.as_ptr()),
+                0,
+                REG_SZ,
+                Some(byte_slice),
+            );
+            let _ = RegCloseKey(hkey);
+            if set_res.is_err() {
+                return Err(NetPulseError::WindowsApi(format!(
+                    "RegSetValueExW failed: {set_res:?}"
+                )));
+            }
+            info!("Enabled NetPulse Windows startup entry");
+        } else {
+            let _ = RegDeleteValueW(hkey, PCWSTR(value_name.as_ptr()));
+            let _ = RegCloseKey(hkey);
+            info!("Removed NetPulse Windows startup entry");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn set_start_with_windows(enabled: bool) -> Result<()> {
+    info!("Startup registration requested (enabled={enabled}); Windows-only no-op on this OS");
+    Ok(())
+}
+
+/// Applies native Win32 extended window styles to the floating desktop widget:
+/// - `WS_EX_TOPMOST` (always-on-top)
+/// - `WS_EX_LAYERED` + `SetLayeredWindowAttributes` (configurable alpha opacity)
+/// - `WS_EX_TRANSPARENT` (optional click-through mode)
+/// - `WS_EX_TOOLWINDOW` (keeps widget out of Alt+Tab and taskbar clutter)
+#[cfg(windows)]
+pub fn apply_floating_widget_styles(
+    hwnd_raw: isize,
+    always_on_top: bool,
+    opacity: f32,
+    click_through: bool,
+) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongW, SetLayeredWindowAttributes, SetWindowLongW, SetWindowPos, GWL_EXSTYLE,
+        HWND_NOTOPMOST, HWND_TOPMOST, LWA_ALPHA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+    };
+
+    unsafe {
+        let hwnd = HWND(hwnd_raw as *mut _);
+        let mut ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+        ex_style |= WS_EX_LAYERED.0 | WS_EX_TOOLWINDOW.0;
+        if click_through {
+            ex_style |= WS_EX_TRANSPARENT.0;
+        } else {
+            ex_style &= !WS_EX_TRANSPARENT.0;
+        }
+        SetWindowLongW(hwnd, GWL_EXSTYLE, ex_style as i32);
+
+        let alpha = (opacity.clamp(0.30, 1.0) * 255.0).round() as u8;
+        let _ = SetLayeredWindowAttributes(
+            hwnd,
+            windows::Win32::Foundation::COLORREF(0),
+            alpha,
+            LWA_ALPHA,
+        );
+
+        let z_order = if always_on_top {
+            HWND_TOPMOST
+        } else {
+            HWND_NOTOPMOST
+        };
+        let _ = SetWindowPos(
+            hwnd,
+            z_order,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+pub fn apply_floating_widget_styles(
+    _hwnd_raw: isize,
+    _always_on_top: bool,
+    _opacity: f32,
+    _click_through: bool,
+) {
+}
+
+/// Detects the real Windows edition from the registry (`CurrentBuildNumber`):
+/// builds >= 22000 are Windows 11, otherwise Windows 10. Unprivileged HKLM read.
+#[cfg(windows)]
+pub fn windows_display_name() -> &'static str {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+
+    fn wide(s: &str) -> Vec<u16> {
+        OsStr::new(s)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    }
+
+    let subkey = wide(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+    let value = wide("CurrentBuildNumber");
+    let mut buf = [0u16; 16];
+    let mut size = (buf.len() * 2) as u32;
+
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            PCWSTR(subkey.as_ptr()),
+            PCWSTR(value.as_ptr()),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr() as *mut _),
+            Some(&mut size),
+        )
+    };
+
+    if status.is_ok() {
+        let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        let build_str = String::from_utf16_lossy(&buf[..len]);
+        if build_str.trim().parse::<u32>().is_ok_and(|b| b >= 22000) {
+            "Windows 11"
+        } else {
+            "Windows 10"
+        }
+    } else {
+        "Windows"
+    }
+}
+
+#[cfg(not(windows))]
+pub fn windows_display_name() -> &'static str {
+    "Windows"
+}
+
+/// Clamps widget coordinates to the virtual desktop bounding box so multi-monitor
+/// disconnects never leave the widget stranded off-screen.
+pub fn clamp_widget_position(x: i32, y: i32, width: i32, height: i32) -> (i32, i32) {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
+            SM_YVIRTUALSCREEN,
+        };
+        let vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
+        let vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
+        let vw = GetSystemMetrics(SM_CXVIRTUALSCREEN).max(800);
+        let vh = GetSystemMetrics(SM_CYVIRTUALSCREEN).max(600);
+        let clamped_x = x.clamp(vx, (vx + vw - width).max(vx));
+        let clamped_y = y.clamp(vy, (vy + vh - height).max(vy));
+        return (clamped_x, clamped_y);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (width, height);
+        (x.clamp(0, 3840), y.clamp(0, 2160))
+    }
+}

@@ -1,0 +1,209 @@
+import { Palette } from "../theme.slint";
+
+component NavItem inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> active;
+    callback clicked();
+
+    height: 44px;
+    border-radius: 10px;
+    background: root.active ? #142a5c : (touch.has-hover ? Palette.bg_card_elevated : transparent);
+    border-width: root.active ? 1px : 0px;
+    border-color: Palette.accent_blue;
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 12px;
+        alignment: start;
+
+        Text {
+            width: 22px;
+            text: root.icon;
+            color: root.active ? Palette.accent_blue : Palette.text_secondary;
+            font-size: 16px;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: root.label;
+            color: root.active ? Palette.text_primary : Palette.text_secondary;
+            font-size: 14px;
+            font-weight: root.active ? 700 : 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    in-out property <int> active_page: 0;
+    in property <bool> internet_connected: false;
+    in property <string> adapter_name: "Detecting...";
+    callback open_about();
+
+    width: 232px;
+    background: Palette.bg_sidebar;
+    border-width: 1px;
+    border-color: Palette.border_subtle;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 6px;
+
+        // Brand header: glowing Wi-Fi tile + wordmark
+        HorizontalLayout {
+            spacing: 12px;
+            padding-bottom: 14px;
+            alignment: start;
+
+            Rectangle {
+                width: 52px;
+                height: 52px;
+                border-radius: 14px;
+                background: #14335f;
+                border-width: 1px;
+                border-color: Palette.border_glow;
+
+                // Wi-Fi arcs + dot drawn from real vector curves
+                Path {
+                    width: 34px;
+                    height: 26px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    viewbox-width: 40;
+                    viewbox-height: 30;
+                    stroke: Palette.accent_blue;
+                    stroke-width: 3px;
+                    commands: "M 6 13 C 14 6, 26 6, 34 13 M 11 19 C 16.5 14, 23.5 14, 29 19 M 20 25 L 20 25.5";
+                }
+            }
+
+            VerticalLayout {
+                spacing: 1px;
+                Text {
+                    text: "NetPulse";
+                    color: Palette.text_primary;
+                    font-size: 21px;
+                    font-weight: 800;
+                }
+                Text {
+                    text: "Internet Monitor";
+                    color: Palette.text_muted;
+                    font-size: 12px;
+                }
+            }
+        }
+
+        NavItem { icon: "⌂"; label: "Dashboard"; active: root.active_page == 0; clicked => { root.active_page = 0; } }
+        NavItem { icon: "▤"; label: "Statistics"; active: root.active_page == 1; clicked => { root.active_page = 1; } }
+        NavItem { icon: "🕘"; label: "History"; active: root.active_page == 2; clicked => { root.active_page = 2; } }
+        NavItem { icon: "🌐"; label: "Network"; active: root.active_page == 3; clicked => { root.active_page = 3; } }
+        NavItem { icon: "🔧"; label: "Tools"; active: root.active_page == 4; clicked => { root.active_page = 4; } }
+        NavItem { icon: "⚙"; label: "Settings"; active: root.active_page == 5; clicked => { root.active_page = 5; } }
+        NavItem { icon: "ⓘ"; label: "About"; active: root.active_page == 6; clicked => { root.active_page = 6; } }
+
+        Rectangle { vertical-stretch: 1; }
+
+        // Pro Experience membership card
+        Rectangle {
+            height: 148px;
+            border-radius: 14px;
+            background: @linear-gradient(180deg, #3b1d78 0%, #1b1238 100%);
+            border-width: 1px;
+            border-color: #5d3bb0;
+
+            VerticalLayout {
+                padding: 14px;
+                spacing: 4px;
+                alignment: center;
+
+                Text {
+                    text: "👑";
+                    font-size: 22px;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "Pro Experience";
+                    color: #c9a7ff;
+                    font-size: 16px;
+                    font-weight: 800;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "Premium Features Unlocked";
+                    color: #9d7fd0;
+                    font-size: 11px;
+                    horizontal-alignment: center;
+                }
+                Rectangle { height: 6px; }
+
+                Rectangle {
+                    height: 34px;
+                    border-radius: 10px;
+                    background: #8b3df0;
+                    width: 140px;
+                    x: (parent.width - self.width) / 2;
+
+                    touch := TouchArea { clicked => { root.open_about(); } }
+
+                    Text {
+                        width: 100%;
+                        height: 100%;
+                        text: "Thank You! ❤";
+                        color: white;
+                        font-size: 13px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        Rectangle { height: 10px; }
+
+        // Bottom live status strip
+        Rectangle {
+            height: 44px;
+            border-radius: 10px;
+            background: Palette.bg_card;
+            border-width: 1px;
+            border-color: Palette.border_subtle;
+
+            Rectangle {
+                width: 10px;
+                height: 10px;
+                border-radius: 5px;
+                x: 12px;
+                y: 16px;
+                background: root.internet_connected ? Palette.accent_emerald : Palette.accent_red;
+            }
+
+            Text {
+                x: 30px;
+                height: 100%;
+                text: root.internet_connected ? "Connected" : "Disconnected";
+                color: root.internet_connected ? Palette.accent_emerald : Palette.accent_red;
+                font-size: 13px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+
+            // Mini signal bars
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                x: parent.width - 30px;
+                y: 12px;
+                Rectangle { width: 4px; height: 8px;  x: 0px;  y: 10px; border-radius: 2px; background: Palette.text_muted; }
+                Rectangle { width: 4px; height: 12px; x: 7px;  y: 6px;  border-radius: 2px; background: Palette.text_muted; }
+                Rectangle { width: 4px; height: 16px; x: 14px; y: 2px;  border-radius: 2px; background: root.internet_connected ? Palette.accent_emerald : Palette.text_muted; }
+            }
+        }
+    }
+}
