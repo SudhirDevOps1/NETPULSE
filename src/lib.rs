@@ -147,6 +147,9 @@ pub fn format_duration(secs: u64) -> String {
 }
 
 #[cfg(test)]
+mod suite;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

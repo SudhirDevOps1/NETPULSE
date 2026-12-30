@@ -1,10 +1,16 @@
+//! NetPulse test suite: throughput math, counter anomalies, adapter selection,
+//! database migrations/aggregations/exports, settings persistence, UI helpers.
+//!
+//! Lives inside the lib crate (unit-test harness) because the standalone integration
+//! test binary crashed at startup on Windows runners (0xc0000005) regardless of test.
+
 use chrono::NaiveDate;
-use netpulse::config::{AppSettings, SpeedUnit};
-use netpulse::db::queries::AnalyticsPeriod;
-use netpulse::db::Database;
-use netpulse::export::{export_period_csv, export_period_json};
-use netpulse::monitor::types::{AdapterKind, AdapterSnapshot, SampleAnomaly, ThroughputCalculator};
-use netpulse::monitor::windows_api::select_active_adapter;
+use crate::config::{AppSettings, SpeedUnit};
+use crate::db::queries::AnalyticsPeriod;
+use crate::db::Database;
+use crate::export::{export_period_csv, export_period_json};
+use crate::monitor::types::{AdapterKind, AdapterSnapshot, SampleAnomaly, ThroughputCalculator};
+use crate::monitor::windows_api::select_active_adapter;
 use rusqlite::params;
 use tempfile::tempdir;
 
