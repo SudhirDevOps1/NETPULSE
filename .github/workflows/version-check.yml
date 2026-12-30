@@ -1,0 +1,40 @@
+name: Version Check
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "installer.iss"
+      - "README.md"
+      - ".release-please-manifest.json"
+      - ".github/workflows/version-check.yml"
+  pull_request:
+    paths:
+      - "Cargo.toml"
+      - "installer.iss"
+      - "README.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.repository == 'SudhirDevOps1/NETPULSE'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: All version surfaces match Cargo.toml SSOT
+        run: python3 -I scripts/version.py --check
+      - name: Tag version matches SSOT
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          SSOT=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          if [ "$TAG" != "$SSOT" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match SSOT version $SSOT"; exit 1
+          fi

@@ -1,0 +1,58 @@
+name: Nightly Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Pre-release channel"
+        required: true
+        default: nightly
+        type: choice
+        options: [nightly, canary]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'SudhirDevOps1/NETPULSE'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Run tests
+        run: cargo test --all-targets
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build setup.exe
+        shell: cmd
+        run: '"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss'
+
+      - name: Move moving pre-release tag
+        run: |
+          git tag -f "${{ inputs.channel }}"
+          git push -f origin "${{ inputs.channel }}"
+
+      - name: Publish pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.channel }}
+          name: "Nightly ${{ github.sha }} (${{ github.run_id }})"
+          prerelease: true
+          make_latest: "false"
+          files: |
+            dist/NetPulse-Setup-*.exe
+            target/release/netpulse.exe

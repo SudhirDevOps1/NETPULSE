@@ -1,3 +1,19 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner.svg">
+    <img src=".github/assets/banner.svg" alt="NetPulse — Monitor. Analyze. Understand." width="720">
+  </picture>
+</p>
+
+[![Release](https://img.shields.io/github/v/release/SudhirDevOps1/NETPULSE?style=flat-square)](https://github.com/SudhirDevOps1/NETPULSE/releases/latest)
+[![CI](https://github.com/SudhirDevOps1/NETPULSE/actions/workflows/windows-ci.yml/badge.svg?branch=main)](https://github.com/SudhirDevOps1/NETPULSE/actions)
+[![Release Please](https://github.com/SudhirDevOps1/NETPULSE/actions/workflows/release-please.yml/badge.svg)](https://github.com/SudhirDevOps1/NETPULSE/actions/workflows/release-please.yml)
+[![CodeQL](https://github.com/SudhirDevOps1/NETPULSE/actions/workflows/codeql.yml/badge.svg)](https://github.com/SudhirDevOps1/NETPULSE/actions/workflows/codeql.yml)
+[![Security](https://github.com/SudhirDevOps1/NETPULSE/actions/workflows/security.yml/badge.svg)](https://github.com/SudhirDevOps1/NETPULSE/actions/workflows/security.yml)
+[![License](https://img.shields.io/github/license/SudhirDevOps1/NETPULSE?style=flat-square)](LICENSE)
+[![Downloads](https://img.shields.io/github/downloads/SudhirDevOps1/NETPULSE/total?style=flat-square)](https://github.com/SudhirDevOps1/NETPULSE/releases)
+[![Last Commit](https://img.shields.io/github/last-commit/SudhirDevOps1/NETPULSE?style=flat-square)](https://github.com/SudhirDevOps1/NETPULSE/commits/main)
+
 # NetPulse — Monitor. Analyze. Understand.
 
 **NetPulse** is a native Windows 10/11 desktop internet speed and network monitoring application built with **Rust**, **Slint**, **Windows IP Helper APIs (`windows` crate)**, and **local SQLite**.
@@ -48,3 +64,9 @@ GitHub Actions workflow (`.github/workflows/windows-ci.yml`) automatically runs 
 - [Architecture & Design Decisions](docs/ARCHITECTURE.md)
 - [Performance & Profiling Report](docs/PERFORMANCE_REPORT.md)
 - [Testing & Verification Report](docs/TESTING_REPORT.md)
+
+## Contributing & Community
+
+- Contributing guide: [CONTRIBUTING.md](CONTRIBUTING.md) — commit style in [COMMIT_CONVENTION.md](COMMIT_CONVENTION.md)
+- Security policy: [SECURITY.md](SECURITY.md) · Changelog: [CHANGELOG.md](CHANGELOG.md)
+- Releases are automated by **Release Please**; `setup.exe` for every tag is published to [Releases](https://github.com/SudhirDevOps1/NETPULSE/releases).
