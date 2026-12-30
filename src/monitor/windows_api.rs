@@ -196,7 +196,7 @@ pub fn query_wifi_details() -> Option<crate::monitor::types::WifiDetails> {
     use windows::Win32::NetworkManagement::WiFi::{
         WlanCloseHandle, WlanEnumInterfaces, WlanFreeMemory, WlanOpenHandle, WlanQueryInterface,
         WLAN_CONNECTION_ATTRIBUTES, WLAN_HANDLE, WLAN_INTERFACE_INFO, WLAN_INTERFACE_INFO_LIST,
-        WLAN_INTF_OPCODE, WLAN_OPCODE_VALUE_TYPE,
+        WLAN_INTF_OPCODE,
     };
 
     const WLAN_INTF_OPCODE_CURRENT_CONNECTION: WLAN_INTF_OPCODE = WLAN_INTF_OPCODE(0x0003_0002);
@@ -237,7 +237,7 @@ pub fn query_wifi_details() -> Option<crate::monitor::types::WifiDetails> {
                     None,
                     &mut data_size,
                     &mut data_ptr,
-                    Some(&mut WLAN_OPCODE_VALUE_TYPE::default()),
+                    None,
                 ) != 0
                     || data_ptr.is_null()
                 {
@@ -271,7 +271,7 @@ pub fn query_wifi_details() -> Option<crate::monitor::types::WifiDetails> {
                     None,
                     &mut ch_size,
                     &mut ch_ptr,
-                    Some(&mut WLAN_OPCODE_VALUE_TYPE::default()),
+                    None,
                 ) == 0
                     && !ch_ptr.is_null()
                 {
