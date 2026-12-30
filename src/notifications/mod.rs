@@ -130,7 +130,7 @@ impl NotificationEngine {
 
 #[cfg(windows)]
 fn send_os_toast(title: &str, body: &str) -> bool {
-    use winrt_notification::{Duration, Sound, Toast};
+    use tauri_winrt_notification::{Duration, Sound, Toast};
     match Toast::new(Toast::POWERSHELL_APP_ID)
         .title(title)
         .text1(body)
