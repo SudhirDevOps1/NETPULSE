@@ -193,19 +193,19 @@ pub fn enumerate_adapters() -> Result<Vec<AdapterSnapshot>> {
 #[cfg(windows)]
 pub fn query_wifi_details() -> Option<crate::monitor::types::WifiDetails> {
     use crate::monitor::types::WifiDetails;
+    use windows::Win32::Foundation::HANDLE;
     use windows::Win32::NetworkManagement::WiFi::{
-        WlanCloseHandle, WlanEnumInterfaces, WlanFreeMemory, WlanOpenHandle, WlanQueryInterface,
-        WLAN_CONNECTION_ATTRIBUTES, WLAN_HANDLE, WLAN_INTERFACE_INFO, WLAN_INTERFACE_INFO_LIST,
-        WLAN_INTF_OPCODE,
+        wlan_intf_opcode_channel_number, wlan_intf_opcode_current_connection, WlanCloseHandle,
+        WlanEnumInterfaces, WlanFreeMemory, WlanOpenHandle, WlanQueryInterface,
+        WLAN_CONNECTION_ATTRIBUTES, WLAN_INTERFACE_INFO, WLAN_INTERFACE_INFO_LIST,
     };
 
-    const WLAN_INTF_OPCODE_CURRENT_CONNECTION: WLAN_INTF_OPCODE = WLAN_INTF_OPCODE(0x0003_0002);
-    const WLAN_INTF_OPCODE_CHANNEL_NUMBER: WLAN_INTF_OPCODE = WLAN_INTF_OPCODE(0x0003_0003);
-    const WLAN_INTERFACE_STATE_CONNECTED: u32 = 1; // wlan_interface_state_connected
+    // wlan_interface_state_connected
+    const WLAN_INTERFACE_STATE_CONNECTED_I32: i32 = 1;
 
     unsafe {
         let mut negotiated: u32 = 0;
-        let mut handle: WLAN_HANDLE = 0;
+        let mut handle = HANDLE::default();
         if WlanOpenHandle(2u32, None, &mut negotiated, &mut handle) != 0 {
             return None;
         }
@@ -223,17 +223,17 @@ pub fn query_wifi_details() -> Option<crate::monitor::types::WifiDetails> {
 
             let mut details = None;
             for info in infos {
-                if info.isState.0 != WLAN_INTERFACE_STATE_CONNECTED {
+                if info.isState.0 != WLAN_INTERFACE_STATE_CONNECTED_I32 {
                     continue;
                 }
 
-                // 1. Current connection: SSID + RSSI.
+                // 1. Current connection: SSID + native signal quality (0-100 %).
                 let mut data_size: u32 = 0;
                 let mut data_ptr: *mut std::ffi::c_void = std::ptr::null_mut();
                 if WlanQueryInterface(
                     handle,
                     &info.InterfaceGuid,
-                    WLAN_INTF_OPCODE_CURRENT_CONNECTION,
+                    wlan_intf_opcode_current_connection,
                     None,
                     &mut data_size,
                     &mut data_ptr,
@@ -245,20 +245,13 @@ pub fn query_wifi_details() -> Option<crate::monitor::types::WifiDetails> {
                 }
                 let conn = &*(data_ptr as *const WLAN_CONNECTION_ATTRIBUTES);
                 let assoc = &conn.wlanAssociationAttributes;
-                let ssid_len = (conn.wlanAssociationAttributes.dot11Ssid.uOctetCount as usize)
-                    .min(assoc.dot11Ssid.ucOctets.len());
-                let ssid = String::from_utf8_lossy(&assoc.dot11Ssid.ucOctets[..ssid_len])
+                let ssid_len =
+                    (assoc.dot11Ssid.uSSIDLength as usize).min(assoc.dot11Ssid.ucSSID.len());
+                let ssid = String::from_utf8_lossy(&assoc.dot11Ssid.ucSSID[..ssid_len])
                     .trim_matches('"')
                     .to_string();
-                let rssi = assoc.ulRssi as i32;
-                let signal_pct: u8 = if rssi >= -50 {
-                    100
-                } else if rssi <= -100 {
-                    0
-                } else {
-                    (2 * (rssi + 100)).clamp(0, 100) as u8
-                };
-                WlanFreeMemory(data_ptr as *const _);
+                let signal_pct = assoc.wlanSignalQuality.clamp(0, 100) as u8;
+                WlanFreeMemory(data_ptr);
 
                 // 2. Channel number determines the band (2.4 / 5 / 6 GHz).
                 let mut ch_size: u32 = 0;
@@ -267,7 +260,7 @@ pub fn query_wifi_details() -> Option<crate::monitor::types::WifiDetails> {
                 if WlanQueryInterface(
                     handle,
                     &info.InterfaceGuid,
-                    WLAN_INTF_OPCODE_CHANNEL_NUMBER,
+                    wlan_intf_opcode_channel_number,
                     None,
                     &mut ch_size,
                     &mut ch_ptr,
@@ -276,7 +269,7 @@ pub fn query_wifi_details() -> Option<crate::monitor::types::WifiDetails> {
                     && !ch_ptr.is_null()
                 {
                     channel = *(ch_ptr as *const u32);
-                    WlanFreeMemory(ch_ptr as *const _);
+                    WlanFreeMemory(ch_ptr);
                 }
 
                 let band_ghz = match channel {
@@ -310,10 +303,10 @@ pub fn query_wifi_details() -> Option<crate::monitor::types::WifiDetails> {
 
 /// Selects the best active adapter using user preference first, then physical up adapter with
 /// a default gateway (preferring Ethernet or Wi-Fi), then any up adapter with an IPv4 address.
-pub fn select_active_adapter<'a>(
-    adapters: &'a [AdapterSnapshot],
+pub fn select_active_adapter(
+    adapters: &[AdapterSnapshot],
     preferred_luid: Option<u64>,
-) -> Option<&'a AdapterSnapshot> {
+) -> Option<&AdapterSnapshot> {
     if let Some(pref) = preferred_luid {
         if let Some(found) = adapters.iter().find(|a| a.luid == pref && a.is_up) {
             return Some(found);

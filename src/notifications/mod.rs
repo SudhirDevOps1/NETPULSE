@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tracing::info;
+#[cfg(windows)]
+use tracing::warn;
 
 pub struct NotificationEngine {
     cooldowns: Mutex<HashMap<String, Instant>>,

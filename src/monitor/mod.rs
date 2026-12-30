@@ -280,14 +280,10 @@ impl NetworkMonitorEngine {
                     .as_ref()
                     .is_some_and(|a| a.kind == types::AdapterKind::Wifi)
                 {
-                    match tokio::task::spawn_blocking(
-                        crate::monitor::windows_api::query_wifi_details,
-                    )
-                    .await
-                    {
-                        Ok(details) => details,
-                        Err(_) => None,
-                    }
+                    tokio::task::spawn_blocking(crate::monitor::windows_api::query_wifi_details)
+                        .await
+                        .ok()
+                        .flatten()
                 } else {
                     None
                 };

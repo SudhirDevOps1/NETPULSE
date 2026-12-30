@@ -44,6 +44,7 @@ pub struct BatchWriterHandle {
 }
 
 impl BatchWriterHandle {
+    #[allow(clippy::result_large_err)]
     pub fn send(
         &self,
         cmd: BatchWriteCommand,

@@ -245,9 +245,11 @@ fn test_settings_persistence_and_validation() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("settings.json");
 
-    let mut cfg = AppSettings::default();
-    cfg.speed_unit = SpeedUnit::MBps;
-    cfg.sampling_interval_ms = 2000;
+    let mut cfg = AppSettings {
+        speed_unit: SpeedUnit::MBps,
+        sampling_interval_ms: 2000,
+        ..AppSettings::default()
+    };
     cfg.widget.opacity = 0.85;
     cfg.save_to_path(&path).unwrap();
 

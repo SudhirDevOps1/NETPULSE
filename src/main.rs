@@ -148,12 +148,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state_for_ui = Arc::clone(&shared_state);
     let settings_for_ui = Arc::clone(&settings);
     let isp_for_ui = Arc::clone(&isp_info);
-    let yesterday_for_ui = yesterday_total;
+    let _yesterday_for_ui = yesterday_total;
     let mut rx = monitor.subscribe();
 
     rt.spawn(async move {
-        let mut prev_dl_avg: f64 = 0.0;
-        let mut prev_ul_avg: f64 = 0.0;
         let mut deltas_warmed = false;
 
         while let Ok(snap) = rx.recv().await {
@@ -304,9 +302,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 String::new()
             };
             deltas_warmed = true;
-            prev_dl_avg = cur_dl_avg;
-            prev_ul_avg = cur_ul_avg;
-            let _ = (prev_dl_avg, prev_ul_avg);
 
             let state_clone = Arc::clone(&state_for_ui);
             let main_w = main_weak.clone();
