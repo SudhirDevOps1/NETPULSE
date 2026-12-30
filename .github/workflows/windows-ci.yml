@@ -49,8 +49,14 @@ jobs:
       - name: Run unit tests
         run: cargo test --lib --bins
 
-      - name: Run test suite single-threaded (progress attribution)
-        run: cargo test --lib -- --test-threads=1 --nocapture
+      - name: Per-test bisect (exact attribution)
+        shell: bash
+        run: |
+          set -e
+          for t in test_throughput_calculation_accuracy test_counter_reset_and_sleep_resume_handling test_adapter_switching_and_selection_priority test_axis_labels_and_ceiling test_trend_delta test_donut_arcs_cover_full_circle test_settings_persistence_and_validation test_database_migrations_and_aggregations_and_exports; do
+            echo "=== BISECT RUN: $t ==="
+            cargo test --lib "$t" -- --exact --test-threads=1 --nocapture
+          done
 
       - name: Run test suite full
         run: cargo test --all-targets
