@@ -1,0 +1,16 @@
+# CodeRabbit AI code review — requires a one-time free GitHub App install
+# (https://github.com/apps/coderabbitai) on this repository.
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!docs/screenshots/**"
+    - "!assets/**"
+chat:
+  auto_reply: true

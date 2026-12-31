@@ -1,0 +1,52 @@
+name: Release Please
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-please-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    if: github.repository == 'SudhirDevOps1/NETPULSE'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+      prs_created: ${{ steps.rp.outputs.prs_created }}
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: rp
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+  sync-versions:
+    name: Sync secondary version surfaces
+    needs: release-please
+    if: needs.release-please.outputs.prs_created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Sync installer/README versions to Cargo.toml SSOT
+        run: |
+          BRANCH=$(gh pr list --state open --json headRefName --jq '.[].headRefName' | grep 'release-please--' | head -1)
+          git fetch origin "$BRANCH" && git checkout "$BRANCH"
+          python3 -I scripts/version.py --sync
+          git config user.name "release-please-bot"
+          git config user.email "noreply@github.com"
+          git commit -am "chore(release): 🧹 sync secondary version surfaces" || echo "nothing to sync"
+          git push origin "$BRANCH"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
