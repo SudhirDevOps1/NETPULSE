@@ -12,14 +12,24 @@ from __future__ import annotations
 import re
 import sys
 
+# Windows consoles default to legacy code pages; force UTF-8 so emoji titles
+# never crash the validator with UnicodeEncodeError.
+for _stream in (sys.stdout, sys.stderr):
+    reconfigure = getattr(_stream, "reconfigure", None)
+    if reconfigure is not None:
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
 TYPES = {
     "feat": "✨", "fix": "🐛", "refactor": "♻️", "perf": "⚡",
     "docs": "📚", "test": "🧪", "build": "🔧", "ci": "🤖",
     "style": "🎨", "chore": "🧹", "revert": "⏪",
 }
-EMOJIS = "\u2705".join([]) + "".join(TYPES.values())  # concatenated emoji set
-EMOJI_ALT = "\u2705|🐛|♻️|⚡|📚|🧪|🔧|🤖|🎨|🧹|⏪"  # ✨|... explicit alternation
-EMOJI_PATTERN = r"(✨|🐛|♻️|⚡|📚|🧪|🔧|🤖|🎨|🧹|⏪)"
+
+# Emoji set; variation selector-16 (\ufe0f) is optional so both "♻" and "♻️" work.
+EMOJI_PATTERN = r"(?:✨|🐛|♻|⚡|📚|🧪|🔧|🤖|🎨|🧹|⏪)\ufe0f?"
 
 PATTERN = re.compile(
     r"^(feat|fix|refactor|perf|docs|test|build|ci|style|chore|revert)"
@@ -37,6 +47,8 @@ VALID_CASES = [
     "chore: 🧹 cleanup",
     "revert: ⏪ undo abc",
     "test(utils): 🧪 cover edge cases",
+    "refactor(core): ♻ sync writer",
+    "refactor(core): ♻️ sync writer",
 ]
 INVALID_CASES = [
     "✨ feat: x",            # emoji before type
@@ -59,10 +71,11 @@ def validate(title: str) -> tuple[bool, str]:
     if not PATTERN.match(title):
         m = re.match(r"^([a-z]+)", title)
         t = m.group(1) if m else None
-        if t in TYPES and not re.search(PATTERN, title):
-            # right type, wrong emoji placement/format
-            if title.startswith(t) and ("✨" + " " + t not in title):
-                if re.match(rf"^{t}(\([a-z0-9._/-]+\))?!?: ", title) and EMOJI_PATTERN not in title.split(": ", 1)[-1][:3]:
+        if t in TYPES:
+            rest = title[len(t):]
+            if re.match(r"^(\([a-z0-9._/-]+\))?!?: ", rest):
+                after = rest.split(": ", 1)[1]
+                if not re.match(EMOJI_PATTERN + r" \S", after):
                     return False, (
                         f"emoji missing or misplaced. Use: {t}: {TYPES[t]} <subject>"
                         f"  (emoji goes AFTER the colon)"
