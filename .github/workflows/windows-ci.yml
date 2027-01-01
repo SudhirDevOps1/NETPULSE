@@ -79,7 +79,15 @@ jobs:
 
       - name: Build setup.exe installer (Inno Setup)
         shell: cmd
-        run: '"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss'
+        run: '"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\netpulse.iss'
+
+      - name: Stage versioned portable executable
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "target/release/netpulse.exe" "dist/NetPulse-Portable-$ver-x64.exe" -Force
+          Get-ChildItem dist | Select-Object Name, Length
 
       - name: Upload NetPulse portable exe artifact
         uses: actions/upload-artifact@v4
@@ -95,12 +103,14 @@ jobs:
           path: dist/NetPulse-Setup-*.exe
           retention-days: 14
 
-      - name: Release setup.exe on version tag
+      - name: Release installer + portable exe on version tag
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
           name: NetPulse ${{ github.ref_name }}
-          files: dist/NetPulse-Setup-*.exe
+          files: |
+            dist/NetPulse-Setup-*.exe
+            dist/NetPulse-Portable-*.exe
           overwrite_files: true
           make_latest: true

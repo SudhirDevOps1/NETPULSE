@@ -13,9 +13,11 @@ use netpulse::export::{export_period_csv, export_period_json};
 use netpulse::monitor::NetworkMonitorEngine;
 use netpulse::notifications::NotificationEngine;
 use netpulse::platform::{
-    clamp_widget_position, schedule_widget_styles, set_start_with_windows, windows_display_name,
+    apply_app_icons_to_process_windows, clamp_widget_position, is_start_with_windows_enabled,
+    schedule_widget_styles, set_start_with_windows, window_rect_by_title, windows_display_name,
 };
 use netpulse::speedtest::{available_servers, run_manual_speed_test};
+use netpulse::updater::{self, UpdateInfo};
 use netpulse::{
     axis_labels, build_svg_fill_path, build_svg_line_path, donut_arc_paths, donut_arc_slices,
     format_duration, nice_axis_ceiling, trend_delta,
@@ -23,11 +25,193 @@ use netpulse::{
 use slint::{ComponentHandle, PhysicalPosition, PhysicalSize, SharedString};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 use tracing::{error, info, warn};
 
 slint::include_modules!();
+
+/// 32x32 RGBA tray/window icon (committed raw pixels, no runtime decoder).
+const TRAY_ICON_RGBA: &[u8] = include_bytes!("../assets/netpulse-tray-32.rgba");
+
+/// Builds the Slint image used by the native `SystemTrayIcon`.
+fn build_tray_icon() -> slint::Image {
+    let mut buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(32, 32);
+    let bytes = buffer.make_mut_bytes();
+    let n = bytes.len().min(TRAY_ICON_RGBA.len());
+    bytes[..n].copy_from_slice(&TRAY_ICON_RGBA[..n]);
+    slint::Image::from_rgba8(buffer)
+}
+
+/// Shared handle to the update selected by the last successful check.
+type SharedUpdateInfo = Arc<Mutex<Option<UpdateInfo>>>;
+
+/// Runs the read-only GitHub release check and reflects every state transition
+/// in both the dashboard and the tray menu. Never downloads anything.
+fn spawn_update_check(
+    rt: &tokio::runtime::Runtime,
+    main_weak: slint::Weak<MainWindow>,
+    tray_weak: Option<slint::Weak<TrayIcon>>,
+    info_store: SharedUpdateInfo,
+) {
+    if let Some(w) = main_weak.upgrade() {
+        w.set_update_checking(true);
+        w.set_update_status(SharedString::from(
+            "Contacting the official GitHub release service…",
+        ));
+    }
+    rt.spawn(async move {
+        let result = updater::fetch_latest_update(env!("CARGO_PKG_VERSION")).await;
+        let _ = slint::invoke_from_event_loop(move || {
+            let main = main_weak.upgrade();
+            let tray = tray_weak.as_ref().and_then(|w| w.upgrade());
+            match result {
+                Ok(Some(info)) => {
+                    let version = info.version.clone();
+                    if let Ok(mut guard) = info_store.lock() {
+                        *guard = Some(info);
+                    }
+                    if let Some(w) = main {
+                        w.set_update_checking(false);
+                        w.set_update_available(true);
+                        w.set_update_ready(false);
+                        w.set_update_version(SharedString::from(version.as_str()));
+                        w.set_update_status(SharedString::from(format!(
+                            "{version} is available. Download only when you choose — the installer is size- and PE-verified before launch."
+                        )));
+                    }
+                    if let Some(t) = tray {
+                        t.set_update_version(SharedString::from(version));
+                    }
+                }
+                Ok(None) => {
+                    if let Ok(mut guard) = info_store.lock() {
+                        *guard = None;
+                    }
+                    if let Some(w) = main {
+                        w.set_update_checking(false);
+                        w.set_update_available(false);
+                        w.set_update_ready(false);
+                        w.set_update_progress(0.0);
+                        w.set_update_version(SharedString::from(""));
+                        w.set_update_status(SharedString::from(format!(
+                            "You're running the latest version (v{}).",
+                            env!("CARGO_PKG_VERSION")
+                        )));
+                    }
+                    if let Some(t) = tray {
+                        t.set_update_version(SharedString::from(""));
+                        t.set_update_ready(false);
+                    }
+                }
+                Err(e) => {
+                    if let Some(w) = main {
+                        w.set_update_checking(false);
+                        w.set_update_status(SharedString::from(format!(
+                            "Update check failed: {e}. Check your connection and try again."
+                        )));
+                    }
+                }
+            }
+        });
+    });
+}
+
+/// Streams the selected installer with progress, then validates and atomically
+/// renames it. Triggered only by an explicit "Download" click.
+fn spawn_update_download(
+    rt: &tokio::runtime::Runtime,
+    main_weak: slint::Weak<MainWindow>,
+    info_store: SharedUpdateInfo,
+) {
+    let info = match info_store.lock() {
+        Ok(guard) => guard.clone(),
+        Err(_) => None,
+    };
+    let Some(info) = info else {
+        if let Some(w) = main_weak.upgrade() {
+            w.set_update_status(SharedString::from(
+                "Please check for updates before downloading.",
+            ));
+        }
+        return;
+    };
+
+    if let Some(w) = main_weak.upgrade() {
+        w.set_update_downloading(true);
+        w.set_update_ready(false);
+        w.set_update_progress(0.0);
+        w.set_update_status(SharedString::from("Downloading update… 0%"));
+    }
+
+    rt.spawn(async move {
+        let progress_weak = main_weak.clone();
+        let download = updater::download_update(&info, move |fraction| {
+            let weak = progress_weak.clone();
+            let pct = (fraction * 100.0).round() as i32;
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(w) = weak.upgrade() {
+                    w.set_update_progress(fraction);
+                    w.set_update_status(SharedString::from(format!(
+                        "Downloading update… {pct}%"
+                    )));
+                }
+            });
+        })
+        .await;
+
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(w) = main_weak.upgrade() {
+                match download {
+                    Ok(path) => {
+                        let name = path
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or("NetPulse-Setup-Update.exe")
+                            .to_string();
+                        w.set_update_downloading(false);
+                        w.set_update_progress(1.0);
+                        w.set_update_ready(true);
+                        w.set_update_status(SharedString::from(format!(
+                            "Verified {name}. Click “Install & Restart” — NetPulse closes cleanly and the silent installer takes over."
+                        )));
+                    }
+                    Err(e) => {
+                        w.set_update_downloading(false);
+                        w.set_update_progress(0.0);
+                        w.set_update_status(SharedString::from(format!("Download failed: {e}")));
+                    }
+                }
+            }
+        });
+    });
+}
+
+/// Shared "Install & Restart" path: marks the pending install, hides UI
+/// immediately (tray icon removed), and asks the event loop to exit so the
+/// normal graceful shutdown + installer launch can run after cleanup.
+fn begin_install_flow(
+    pending_install: &AtomicBool,
+    main_weak: &slint::Weak<MainWindow>,
+    tray_weak: &Option<slint::Weak<TrayIcon>>,
+) {
+    if !updater::installer_path().exists() {
+        if let Some(w) = main_weak.upgrade() {
+            w.set_update_status(SharedString::from(
+                "No verified installer is ready. Download an update first.",
+            ));
+        }
+        return;
+    }
+    pending_install.store(true, Ordering::SeqCst);
+    if let Some(w) = main_weak.upgrade() {
+        let _ = w.hide();
+    }
+    if let Some(t) = tray_weak.as_ref().and_then(|tw| tw.upgrade()) {
+        let _ = t.hide();
+    }
+    let _ = slint::quit_event_loop();
+}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. Initialize local rolling file + stdout structured logging (privacy-first, local only).
@@ -113,6 +297,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let main_window = MainWindow::new()?;
     let widget_window = WidgetWindow::new()?;
 
+    // Native system tray (Windows notification area). A failure here must never
+    // block the dashboard, so the app keeps running without a tray icon.
+    let tray = TrayIcon::new().ok();
+    if let Some(tray_icon) = tray.as_ref() {
+        tray_icon.set_tray_icon(build_tray_icon());
+        let _ = tray_icon.show();
+        info!("System tray icon initialized");
+    } else {
+        warn!("System tray icon unavailable; close-to-tray will minimize instead");
+    }
+    let tray_present = tray.is_some();
+    let tray_weak: Option<slint::Weak<TrayIcon>> = tray.as_ref().map(|t| t.as_weak());
+
     main_window.set_os_label(SharedString::from(windows_display_name()));
     main_window.set_app_version(SharedString::from(format!(
         "v{}",
@@ -168,6 +365,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 cfg.widget.opacity.clamp(0.35, 1.0),
                 cfg.widget.click_through,
             );
+        }
+
+        // Reconcile the auto-start toggle with the real HKCU Run value, which
+        // can be removed externally or by the installer's task cleanup.
+        let registry_startup = is_start_with_windows_enabled();
+        if registry_startup != cfg.start_with_windows {
+            info!(
+                "Auto-start config ({}) differs from registry ({registry_startup}); reconciling UI/config",
+                cfg.start_with_windows
+            );
+            main_window.set_start_with_windows(registry_startup);
+            if let Ok(mut guard) = settings.write() {
+                guard.start_with_windows = registry_startup;
+                if let Err(e) = guard.save_to_path(&settings_path) {
+                    warn!("Could not persist reconciled auto-start state: {e}");
+                }
+            }
+        }
+        if let Some(tray_icon) = tray.as_ref() {
+            tray_icon.set_widget_visible(cfg.widget.enabled);
         }
     }
 
@@ -637,12 +854,43 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mw_weak = main_window.as_weak();
         let settings_c = Arc::clone(&settings);
         main_window.on_close_window(move || {
-            if read_settings(&settings_c).minimize_to_tray_on_close {
+            let minimize_to_tray = read_settings(&settings_c).minimize_to_tray_on_close;
+            if minimize_to_tray {
                 if let Some(w) = mw_weak.upgrade() {
-                    w.window().set_minimized(true);
+                    if tray_present {
+                        // Hide completely so the app lives in the tray + widget.
+                        let _ = w.hide();
+                    } else {
+                        w.window().set_minimized(true);
+                    }
                 }
             } else {
                 let _ = slint::quit_event_loop();
+            }
+        });
+    }
+    // OS-level close (Alt+F4, taskbar context menu, Restart Manager used by
+    // the installer's CloseApplications) must follow the same preference as
+    // the custom title-bar close button.
+    {
+        let mw_weak = main_window.as_weak();
+        let settings_c = Arc::clone(&settings);
+        main_window.window().on_close_requested(move || {
+            let minimize_to_tray = read_settings(&settings_c).minimize_to_tray_on_close;
+            if minimize_to_tray {
+                // We fully handle the gesture (hide to tray or minimize), so
+                // tell Slint not to perform its default close/hide itself.
+                if let Some(w) = mw_weak.upgrade() {
+                    if tray_present {
+                        let _ = w.hide();
+                    } else {
+                        w.window().set_minimized(true);
+                    }
+                }
+                slint::CloseRequestResponse::KeepWindowShown
+            } else {
+                let _ = slint::quit_event_loop();
+                slint::CloseRequestResponse::HideWindow
             }
         });
     }
@@ -1249,6 +1497,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let settings_c = Arc::clone(&settings);
         let sp = settings_path.clone();
+        let mw_weak = main_window.as_weak();
         main_window.on_save_settings(
             move |unit_idx,
                   interval_ms,
@@ -1278,8 +1527,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         error!("Failed to save settings: {e}");
                     }
                 }
-                if let Err(e) = set_start_with_windows(startup) {
-                    error!("Failed to update Windows startup registration: {e}");
+                // Registry is the source of truth for auto-start; if the HKCU
+                // write fails, revert both the persisted flag and the checkbox
+                // so the UI never claims a state the OS does not have.
+                match set_start_with_windows(startup) {
+                    Ok(()) => info!("Windows startup registration updated: enabled={startup}"),
+                    Err(e) => {
+                        error!("Failed to update Windows startup registration: {e}");
+                        if let Ok(mut cfg) = settings_c.write() {
+                            cfg.start_with_windows = !startup;
+                            if let Err(save_err) = cfg.save_to_path(&sp) {
+                                error!("Failed to revert startup preference: {save_err}");
+                            }
+                        }
+                        if let Some(w) = mw_weak.upgrade() {
+                            w.set_start_with_windows(!startup);
+                        }
+                    }
                 }
             },
         );
@@ -1346,6 +1610,149 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
+    // 11b. Self-updater state + wiring. Every network/install action is gated
+    // behind an explicit user click in the dashboard or the tray menu.
+    let update_info: SharedUpdateInfo = Arc::new(Mutex::new(None));
+    let pending_install = Arc::new(AtomicBool::new(false));
+
+    {
+        let rt_c = Arc::clone(&rt);
+        let mw_weak = main_window.as_weak();
+        let tray_w = tray_weak.clone();
+        let info = Arc::clone(&update_info);
+        main_window.on_check_for_updates(move || {
+            spawn_update_check(&rt_c, mw_weak.clone(), tray_w.clone(), info.clone());
+        });
+    }
+    {
+        let rt_c = Arc::clone(&rt);
+        let mw_weak = main_window.as_weak();
+        let info = Arc::clone(&update_info);
+        main_window.on_download_update(move || {
+            spawn_update_download(&rt_c, mw_weak.clone(), info.clone());
+        });
+    }
+    {
+        let mw_weak = main_window.as_weak();
+        let tray_w = tray_weak.clone();
+        let pending = Arc::clone(&pending_install);
+        main_window.on_install_update(move || {
+            begin_install_flow(&pending, &mw_weak, &tray_w);
+        });
+    }
+
+    // Native tray menu actions.
+    if let Some(tray_icon) = tray.as_ref() {
+        // Both the tray left-click (forwarded in tray.slint) and the menu
+        // "Open Dashboard" entry invoke this callback.
+        let mw_weak = main_window.as_weak();
+        tray_icon.on_open_dashboard(move || {
+            if let Some(mw) = mw_weak.upgrade() {
+                let _ = mw.show();
+                mw.window().set_minimized(false);
+            }
+        });
+
+        // Show/hide the floating widget and persist the preference.
+        let ww_weak = widget_window.as_weak();
+        let mw_weak = main_window.as_weak();
+        let tray_w = tray_weak.clone();
+        let settings_c = Arc::clone(&settings);
+        let sp = settings_path.clone();
+        tray_icon.on_toggle_widget(move || {
+            let now_visible = if let Some(ww) = ww_weak.upgrade() {
+                if ww.window().is_visible() {
+                    let _ = ww.hide();
+                    false
+                } else {
+                    let _ = ww.show();
+                    true
+                }
+            } else {
+                false
+            };
+            if let Some(mw) = mw_weak.upgrade() {
+                mw.set_widget_enabled(now_visible);
+            }
+            if let Some(t) = tray_w.as_ref().and_then(|tw| tw.upgrade()) {
+                t.set_widget_visible(now_visible);
+            }
+            if let Ok(mut cfg) = settings_c.write() {
+                cfg.widget.enabled = now_visible;
+                if let Err(e) = cfg.save_to_path(&sp) {
+                    error!("Failed to persist tray widget toggle: {e}");
+                }
+            }
+        });
+
+        // Check for updates from the tray menu.
+        let rt_c = Arc::clone(&rt);
+        let mw_weak = main_window.as_weak();
+        let tray_w = tray_weak.clone();
+        let info = Arc::clone(&update_info);
+        tray_icon.on_check_updates(move || {
+            spawn_update_check(&rt_c, mw_weak.clone(), tray_w.clone(), info.clone());
+        });
+
+        // Install a previously downloaded, verified update.
+        let mw_weak = main_window.as_weak();
+        let tray_w = tray_weak.clone();
+        let pending = Arc::clone(&pending_install);
+        tray_icon.on_install_update(move || {
+            begin_install_flow(&pending, &mw_weak, &tray_w);
+        });
+
+        // Full exit (the event-loop return runs graceful DB/monitor shutdown).
+        tray_icon.on_exit_app(move || {
+            let _ = slint::quit_event_loop();
+        });
+    }
+
+    // Persist widget position after native WindowMoveArea drags. The OS move
+    // is performed by Slint/winit; this debounced watcher records the result.
+    {
+        let settings_c = Arc::clone(&settings);
+        let sp = settings_path.clone();
+        std::thread::spawn(move || {
+            let mut last_saved: Option<(i32, i32)> = None;
+            let mut candidate: Option<(i32, i32)> = None;
+            let mut stable = 0u32;
+            loop {
+                std::thread::sleep(Duration::from_millis(650));
+                let Some((x, y, w, h)) = window_rect_by_title("NetPulse Widget") else {
+                    continue;
+                };
+                let (cx, cy) = clamp_widget_position(x, y, w, h);
+                if candidate != Some((cx, cy)) {
+                    candidate = Some((cx, cy));
+                    stable = 0;
+                } else {
+                    stable = stable.saturating_add(1);
+                }
+                if stable >= 2 && last_saved != Some((cx, cy)) {
+                    if let Ok(mut cfg) = settings_c.write() {
+                        cfg.widget.pos_x = cx;
+                        cfg.widget.pos_y = cy;
+                        if let Err(e) = cfg.save_to_path(&sp) {
+                            error!("Failed to persist widget position: {e}");
+                        }
+                    }
+                    last_saved = Some((cx, cy));
+                }
+            }
+        });
+    }
+
+    // Assign the real NetPulse icon to the frameless windows once their HWNDs
+    // exist (taskbar / Alt-Tab). The helper caches one HICON and is idempotent,
+    // so re-applying on a short schedule also catches the late-shown dashboard.
+    std::thread::spawn(|| {
+        for delay_ms in [700u64, 700, 900, 1200] {
+            std::thread::sleep(Duration::from_millis(delay_ms));
+            apply_app_icons_to_process_windows();
+        }
+    });
+
     // Initialize dashboard usage card and statistics page with real SQLite rows.
     main_window.invoke_select_usage_tab(main_window.get_usage_tab());
     main_window.invoke_select_analytics_period(
@@ -1357,9 +1764,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 12. Run main Slint UI event loop; perform graceful shutdown on exit.
     let start_minimized = std::env::args().any(|a| a == "--minimized")
         || read_settings(&settings).start_minimized_to_tray;
-    main_window.show()?;
-    if start_minimized {
-        main_window.window().set_minimized(true);
+    // With a tray icon available, `--minimized` starts tray/widget-only (no
+    // taskbar window). The visible tray icon keeps the event loop alive.
+    if start_minimized && tray_present {
+        info!("Starting minimized to system tray (--minimized)");
+    } else {
+        main_window.show()?;
+        if start_minimized {
+            main_window.window().set_minimized(true);
+        }
     }
 
     slint::run_event_loop()?;
@@ -1372,6 +1785,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _ = tokio::time::timeout(Duration::from_secs(7), monitor_handle).await;
         db_writer.shutdown().await;
     });
+
+    // A user-confirmed update installs only after the database is fully
+    // flushed. The detached installer then runs its silent upgrade and its
+    // own taskkill cleanup; our process exits immediately after launch.
+    if pending_install.load(Ordering::SeqCst) {
+        let installer = updater::installer_path();
+        match updater::launch_installer_detached(&installer) {
+            Ok(()) => info!("Launched silent installer: {}", installer.display()),
+            Err(e) => error!("Failed to launch downloaded installer: {e}"),
+        }
+    }
+
     info!("NetPulse exited cleanly.");
     Ok(())
 }

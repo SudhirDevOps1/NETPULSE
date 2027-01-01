@@ -35,8 +35,14 @@ export component WidgetWindow inherits Window {
             : Palette.accent_red;
         opacity: root.opacity_level;
 
-        TouchArea {
-            double-clicked => { root.open_dashboard(); }
+        // Native window drag: the move starts only after the pointer passes a
+        // small threshold, so plain clicks and the double-click-to-open
+        // gesture keep working. Locked widgets never initiate a move.
+        WindowMoveArea {
+            enabled: !root.locked;
+            TouchArea {
+                double-clicked => { root.open_dashboard(); }
+            }
         }
 
         if root.compact_mode : VerticalLayout {
