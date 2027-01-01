@@ -53,5 +53,5 @@ jobs:
         with:
           scan-args: |-
             --format=table
-            --skip-git
+            --recursive
             ./
