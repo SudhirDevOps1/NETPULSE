@@ -236,7 +236,7 @@ fn test_database_migrations_and_aggregations_and_exports() {
     )
     .unwrap();
     let json_text = std::fs::read_to_string(&json_path).unwrap();
-    assert!(json_text.contains("NetPulse 1.0.0"));
+    assert!(json_text.contains(concat!("NetPulse ", env!("CARGO_PKG_VERSION"))));
     assert!(json_text.contains("7000000000"));
 
     // Backup & restore verification
