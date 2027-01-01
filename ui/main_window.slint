@@ -5,8 +5,9 @@ import { KpiCard } from "components/kpi_card.slint";
 import { LiveChart } from "components/live_chart.slint";
 import { Icon } from "components/icons.slint";
 import { WidgetWindow } from "widget_window.slint";
+import { TrayIcon } from "tray.slint";
 
-export { Palette, WidgetWindow }
+export { Palette, WidgetWindow, TrayIcon }
 
 component SectionCard inherits Rectangle {
     background: Palette.dark ? #0a0c23 : #ffffff;
@@ -419,6 +420,135 @@ component SpeedCard inherits Rectangle {
     }
 }
 
+// Reusable software-update card shared by the Settings and About pages.
+// Every network action is an explicit user click; the panel only reflects
+// state owned by the Rust updater.
+component UpdatePanel inherits Rectangle {
+    in property <bool> available: false;
+    in property <bool> checking: false;
+    in property <bool> downloading: false;
+    in property <bool> ready: false;
+    in property <string> version: "";
+    in property <string> status: "Check for updates to see whether a newer release is available.";
+    in property <float> progress: 0.0;
+
+    callback check();
+    callback download();
+    callback install();
+
+    background: Palette.dark ? #0a0c23 : #ffffff;
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: Palette.dark ? #1b2048 : Palette.border_subtle;
+
+    VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+
+        HorizontalLayout {
+            spacing: 12px;
+            cross-axis-alignment: center;
+
+            Rectangle {
+                width: 42px;
+                height: 42px;
+                border-radius: 12px;
+                background: #10234a;
+                Icon {
+                    kind: "refresh";
+                    tint: #4aa8ff;
+                    size: 22px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+            VerticalLayout {
+                spacing: 2px;
+                Text { text: "Software Updates"; color: Palette.text_primary; font-size: 16px; font-weight: 800; }
+                Text { text: "Official GitHub releases · checked and downloaded only when you click"; color: Palette.text_secondary; font-size: 12.5px; }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            if root.available : Rectangle {
+                height: 28px;
+                border-radius: 14px;
+                background: #123a2c;
+                border-width: 1px;
+                border-color: #1f7a57;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 6px;
+                    cross-axis-alignment: center;
+                    Icon { kind: "download"; tint: #2fe39c; size: 13px; }
+                    Text {
+                        text: root.ready ? (root.version + " ready to install") : (root.version + " available");
+                        color: #5ff0b8;
+                        font-size: 12px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        Text {
+            text: root.status;
+            color: Palette.text_secondary;
+            font-size: 13px;
+            wrap: word-wrap;
+            line-height-factor: 1.35;
+        }
+
+        if root.downloading : Rectangle {
+            height: 8px;
+            border-radius: 4px;
+            background: Palette.dark ? #161c3e : #e2e8f6;
+            clip: true;
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                height: 100%;
+                width: parent.width * root.progress;
+                border-radius: 4px;
+                background: @linear-gradient(90deg, #2aa8ff 0%, #7a5cff 100%);
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+            cross-axis-alignment: center;
+
+            ActionButton {
+                text: root.checking ? "Checking…" : "Check for Updates";
+                pref_width: 172px;
+                enabled: !root.checking && !root.downloading;
+                clicked => { root.check(); }
+            }
+            if root.available && !root.ready && !root.downloading : ActionButton {
+                text: "Download " + root.version;
+                pref_width: 196px;
+                primary: true;
+                clicked => { root.download(); }
+            }
+            if root.downloading : ActionButton {
+                text: "Downloading…";
+                pref_width: 172px;
+                primary: true;
+                enabled: false;
+            }
+            if root.ready : ActionButton {
+                text: "Install & Restart";
+                pref_width: 176px;
+                primary: true;
+                clicked => { root.install(); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Icon { kind: "shield-check"; tint: Palette.accent_emerald; size: 18px; }
+            Text { text: "Pinned HTTPS source · MZ + size verified"; color: Palette.text_muted; font-size: 12px; vertical-alignment: center; }
+        }
+    }
+}
+
 // Period selector used on the Statistics page.
 component WrapPeriods inherits HorizontalLayout {
     in property <int> active_index: 0;
@@ -585,6 +715,16 @@ export component MainWindow inherits Window {
     in-out property <bool> notify_high_latency: true;
     in-out property <int> high_latency_ms: 150;
 
+    // Self-updater state. Updates are never fetched or installed without an
+    // explicit user click (check -> download -> install).
+    in property <bool> update_available: false;
+    in property <bool> update_checking: false;
+    in property <bool> update_downloading: false;
+    in property <bool> update_ready: false;
+    in property <string> update_version: "";
+    in property <string> update_status: "Check for updates to see whether a newer release is available.";
+    in property <float> update_progress: 0.0;
+
     // Callbacks wired in src/main.rs
     callback run_ping_test(string);
     callback run_dns_lookup(string);
@@ -603,6 +743,9 @@ export component MainWindow inherits Window {
     callback maximize_window();
     callback close_window();
     callback refresh_graph();
+    callback check_for_updates();
+    callback download_update();
+    callback install_update();
 
     property <length> outer_margin: root.window_maximized ? 0px : 6px;
     property <length> panel_radius: root.window_maximized ? 0px : 18px;
@@ -648,6 +791,50 @@ export component MainWindow inherits Window {
                         background: transparent;
 
                         WindowMoveArea { }
+
+                        // Non-intrusive update badge: appears only after a successful
+                        // explicit check; clicking it opens the Settings update card.
+                        if root.update_available : Rectangle {
+                            x: 0px;
+                            y: 18px;
+                            width: 236px;
+                            height: 38px;
+                            border-radius: 19px;
+                            background: @linear-gradient(90deg, #123a7a 0%, #1b2a6b 60%, #241b5e 100%);
+                            border-width: 1px;
+                            border-color: #3d6fe0;
+                            drop-shadow-blur: 16px;
+                            drop-shadow-color: #2a63ff55;
+
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 10px;
+                                spacing: 8px;
+                                cross-axis-alignment: center;
+
+                                Icon { kind: "download"; tint: #7db4ff; size: 15px; }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: "Update " + root.update_version + " available";
+                                    color: #eaf1ff;
+                                    font-size: 12.5px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: "View";
+                                    color: #9fc4ff;
+                                    font-size: 12px;
+                                    font-weight: 800;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.active_page = 5; }
+                            }
+                        }
 
                         // Live monitoring pill
                         Rectangle {
@@ -1609,6 +1796,19 @@ export component MainWindow inherits Window {
                                         }
                                     }
                                 }
+
+                                UpdatePanel {
+                                    available: root.update_available;
+                                    checking: root.update_checking;
+                                    downloading: root.update_downloading;
+                                    ready: root.update_ready;
+                                    version: root.update_version;
+                                    status: root.update_status;
+                                    progress: root.update_progress;
+                                    check => { root.check_for_updates(); }
+                                    download => { root.download_update(); }
+                                    install => { root.install_update(); }
+                                }
                             }
 
                             // PAGE 6: ABOUT
@@ -1678,6 +1878,19 @@ export component MainWindow inherits Window {
                                             }
                                         }
                                     }
+                                }
+
+                                UpdatePanel {
+                                    available: root.update_available;
+                                    checking: root.update_checking;
+                                    downloading: root.update_downloading;
+                                    ready: root.update_ready;
+                                    version: root.update_version;
+                                    status: root.update_status;
+                                    progress: root.update_progress;
+                                    check => { root.check_for_updates(); }
+                                    download => { root.download_update(); }
+                                    install => { root.install_update(); }
                                 }
                             }
 

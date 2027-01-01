@@ -1,8 +1,73 @@
 use crate::error::Result;
 use tracing::info;
 
+/// Name of the single HKCU Run value owned by NetPulse.
+pub const RUN_VALUE_NAME: &str = "NetPulse";
+/// Per-user Windows Run key (no administrator rights required).
+pub const RUN_SUBKEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+
+/// Builds the exact HKCU Run command line for NetPulse auto-start.
+///
+/// The executable path is always quoted (it may contain spaces) and the
+/// `--minimized` flag is appended so startup goes straight to the tray/widget.
+/// Pure function so the quoting rules are unit-testable without the registry.
+pub fn startup_command_line(exe_path: &std::path::Path, minimized: bool) -> String {
+    let quoted = format!("\"{}\"", exe_path.display());
+    if minimized {
+        format!("{quoted} --minimized")
+    } else {
+        quoted
+    }
+}
+
+/// Returns true when the NetPulse HKCU Run value currently exists.
+/// Read-only, unprivileged; used to reconcile the Settings toggle with the
+/// real registry state at startup.
+#[cfg(windows)]
+pub fn is_start_with_windows_enabled() -> bool {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+
+    let subkey: Vec<u16> = OsStr::new(RUN_SUBKEY)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let value_name: Vec<u16> = OsStr::new(RUN_VALUE_NAME)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+
+    let mut buffer = [0u16; 1024];
+    let mut size_bytes = (buffer.len() * 2) as u32;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            PCWSTR(subkey.as_ptr()),
+            PCWSTR(value_name.as_ptr()),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buffer.as_mut_ptr() as *mut _),
+            Some(&mut size_bytes),
+        )
+    };
+    // A present, non-empty REG_SZ (at least the terminating wide char pair).
+    status.is_ok() && size_bytes >= 2
+}
+
+#[cfg(not(windows))]
+pub fn is_start_with_windows_enabled() -> bool {
+    false
+}
+
 /// Configures Windows per-user auto-start via `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
 /// without requiring administrator privileges.
+///
+/// Only the single `NetPulse` value is ever touched. Enabling writes
+/// `"<current_exe>" --minimized`; disabling deletes the value and treats an
+/// already-missing value as success. The key is created if a stripped profile
+/// somehow lacks the Run key.
 #[cfg(windows)]
 pub fn set_start_with_windows(enabled: bool) -> Result<()> {
     use crate::error::NetPulseError;
@@ -10,37 +75,41 @@ pub fn set_start_with_windows(enabled: bool) -> Result<()> {
     use std::os::windows::ffi::OsStrExt;
     use windows::core::PCWSTR;
     use windows::Win32::System::Registry::{
-        RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
-        KEY_SET_VALUE, REG_SZ,
+        RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
+        KEY_QUERY_VALUE, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ,
     };
 
-    let subkey: Vec<u16> = OsStr::new(r"Software\Microsoft\Windows\CurrentVersion\Run")
+    let subkey: Vec<u16> = OsStr::new(RUN_SUBKEY)
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
-    let value_name: Vec<u16> = OsStr::new("NetPulse")
+    let value_name: Vec<u16> = OsStr::new(RUN_VALUE_NAME)
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
 
     unsafe {
         let mut hkey = HKEY::default();
-        let status = RegOpenKeyExW(
+        let status = RegCreateKeyExW(
             HKEY_CURRENT_USER,
             PCWSTR(subkey.as_ptr()),
             0,
-            KEY_SET_VALUE,
+            PCWSTR::null(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_SET_VALUE | KEY_QUERY_VALUE,
+            None,
             &mut hkey,
+            None,
         );
         if status.is_err() {
             return Err(NetPulseError::WindowsApi(format!(
-                "Failed to open HKCU Run registry key: {status:?}"
+                "Failed to open/create HKCU Run registry key: {status:?}"
             )));
         }
 
         if enabled {
             let exe = std::env::current_exe()?;
-            let cmd = format!("\"{}\" --minimized", exe.display());
+            let cmd = startup_command_line(&exe, true);
             let data: Vec<u16> = OsStr::new(&cmd)
                 .encode_wide()
                 .chain(std::iter::once(0))
@@ -59,7 +128,7 @@ pub fn set_start_with_windows(enabled: bool) -> Result<()> {
                     "RegSetValueExW failed: {set_res:?}"
                 )));
             }
-            info!("Enabled NetPulse Windows startup entry");
+            info!("Enabled NetPulse Windows startup entry: {cmd}");
         } else {
             let del = RegDeleteValueW(hkey, PCWSTR(value_name.as_ptr()));
             let _ = RegCloseKey(hkey);
@@ -78,6 +147,194 @@ pub fn set_start_with_windows(enabled: bool) -> Result<()> {
 pub fn set_start_with_windows(enabled: bool) -> Result<()> {
     info!("Startup registration requested (enabled={enabled}); Windows-only no-op on this OS");
     Ok(())
+}
+
+/// Reads the physical-screen bounding rectangle `(x, y, width, height)` of a
+/// top-level window found by its exact title. Used to persist widget position
+/// after a native `WindowMoveArea` drag.
+#[cfg(windows)]
+pub fn window_rect_by_title(title: &str) -> Option<(i32, i32, i32, i32)> {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetWindowRect};
+
+    let wide: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        let hwnd = FindWindowW(PCWSTR::null(), PCWSTR(wide.as_ptr())).ok()?;
+        if hwnd.0.is_null() {
+            return None;
+        }
+        let mut rect = RECT::default();
+        GetWindowRect(hwnd, &mut rect).ok()?;
+        Some((
+            rect.left,
+            rect.top,
+            rect.right - rect.left,
+            rect.bottom - rect.top,
+        ))
+    }
+}
+
+#[cfg(not(windows))]
+pub fn window_rect_by_title(_title: &str) -> Option<(i32, i32, i32, i32)> {
+    None
+}
+
+/// Raw 32x32 RGBA tray/window icon (generated from `assets/netpulse.png` and
+/// committed) so no runtime image decoder is required.
+#[cfg(windows)]
+const APP_ICON_RGBA: &[u8] = include_bytes!("../../assets/netpulse-tray-32.rgba");
+#[cfg(windows)]
+const APP_ICON_SIZE: u32 = 32;
+
+/// Creates one 32bpp `HICON` from top-down RGBA bytes. The returned icon is
+/// intentionally never destroyed: it is cached and shared by every window.
+#[cfg(windows)]
+unsafe fn create_rgba_icon(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+) -> Option<windows::Win32::UI::WindowsAndMessaging::HICON> {
+    use windows::Win32::Graphics::Gdi::{
+        CreateBitmap, CreateDIBSection, DeleteObject, GetDC, ReleaseDC, BITMAPINFO,
+        BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{CreateIconIndirect, ICONINFO};
+
+    let pixel_count = (width as usize) * (height as usize);
+    if rgba.len() < pixel_count * 4 {
+        return None;
+    }
+
+    let bi = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width as i32,
+            biHeight: -(height as i32), // top-down DIB
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    let hdc = GetDC(None);
+    let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
+    let color_bitmap = match CreateDIBSection(Some(hdc), &bi, DIB_RGB_COLORS, &mut bits, None, 0) {
+        Ok(bmp) => bmp,
+        Err(_) => {
+            ReleaseDC(None, hdc);
+            return None;
+        }
+    };
+    ReleaseDC(None, hdc);
+
+    if bits.is_null() {
+        let _ = DeleteObject(color_bitmap.into());
+        return None;
+    }
+
+    // Source RGBA -> DIB BGRA.
+    let dest = std::slice::from_raw_parts_mut(bits as *mut u8, pixel_count * 4);
+    for i in 0..pixel_count {
+        let s = i * 4;
+        dest[s] = rgba[s + 2];
+        dest[s + 1] = rgba[s + 1];
+        dest[s + 2] = rgba[s];
+        dest[s + 3] = rgba[s + 3];
+    }
+
+    let mask_bitmap = CreateBitmap(width as i32, height as i32, 1, 1, None);
+    let icon_info = ICONINFO {
+        fIcon: true.into(),
+        xHotspot: 0,
+        yHotspot: 0,
+        hbmMask: mask_bitmap,
+        hbmColor: color_bitmap,
+    };
+
+    let icon = CreateIconIndirect(&icon_info).ok();
+    // CreateIconIndirect copies the bitmaps, so the GDI objects can be released.
+    let _ = DeleteObject(color_bitmap.into());
+    let _ = DeleteObject(mask_bitmap.into());
+    icon
+}
+
+/// Enumerates this process's visible top-level windows (dashboard + widget)
+/// and assigns the shared NetPulse icon to both icon slots. Returns the number
+/// of windows updated. Safe to call repeatedly: the HICON is created once and
+/// cached in an atomic.
+#[cfg(windows)]
+pub fn apply_app_icons_to_process_windows() -> usize {
+    use std::sync::atomic::{AtomicIsize, Ordering};
+    use windows::Win32::Foundation::{BOOL, LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowThreadProcessId, IsWindowVisible, SendMessageW, ICON_BIG, ICON_SMALL,
+        WM_SETICON,
+    };
+
+    static CACHED_ICON: AtomicIsize = AtomicIsize::new(0);
+
+    let icon_handle = {
+        let cached = CACHED_ICON.load(Ordering::SeqCst);
+        if cached != 0 {
+            windows::Win32::UI::WindowsAndMessaging::HICON(cached as *mut core::ffi::c_void)
+        } else {
+            let created = unsafe { create_rgba_icon(APP_ICON_RGBA, APP_ICON_SIZE, APP_ICON_SIZE) };
+            match created {
+                Some(hicon) => {
+                    CACHED_ICON.store(hicon.0 as isize, Ordering::SeqCst);
+                    hicon
+                }
+                None => return 0,
+            }
+        }
+    };
+
+    let mut updated = 0usize;
+
+    // EnumWindows passes the cached HICON through LPARAM; the callback applies
+    // it to every visible top-level window owned by this process.
+    static UPDATED_COUNT: AtomicIsize = AtomicIsize::new(0);
+    UPDATED_COUNT.store(0, Ordering::SeqCst);
+
+    unsafe extern "system" fn counting_proc(
+        hwnd: windows::Win32::Foundation::HWND,
+        lparam: LPARAM,
+    ) -> BOOL {
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid == std::process::id() && IsWindowVisible(hwnd).as_bool() {
+            let icon =
+                windows::Win32::UI::WindowsAndMessaging::HICON(lparam.0 as *mut core::ffi::c_void);
+            SendMessageW(
+                hwnd,
+                WM_SETICON,
+                WPARAM(ICON_SMALL as usize),
+                LPARAM(icon.0 as isize),
+            );
+            SendMessageW(
+                hwnd,
+                WM_SETICON,
+                WPARAM(ICON_BIG as usize),
+                LPARAM(icon.0 as isize),
+            );
+            UPDATED_COUNT.fetch_add(1, Ordering::SeqCst);
+        }
+        BOOL(1)
+    }
+
+    let result = unsafe { EnumWindows(Some(counting_proc), LPARAM(icon_handle.0 as isize)) };
+    if result.is_ok() {
+        updated = UPDATED_COUNT.load(Ordering::SeqCst) as usize;
+    }
+    updated
+}
+
+#[cfg(not(windows))]
+pub fn apply_app_icons_to_process_windows() -> usize {
+    0
 }
 
 /// Applies native Win32 extended window styles to the floating desktop widget:

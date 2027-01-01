@@ -26,6 +26,9 @@ pub enum NetPulseError {
     #[error("Invalid input or configuration: {0}")]
     Validation(String),
 
+    #[error("Updater error: {0}")]
+    Updater(String),
+
     #[error("Migration error at version {version}: {message}")]
     Migration { version: i64, message: String },
 }

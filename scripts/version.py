@@ -61,7 +61,7 @@ SURFACES = {
     "__version__.py": [
         (re.compile(r'__version__\s*=\s*["\'](\d+\.\d+\.\d+)["\']'), '__version__ = "{}"'),
     ],
-    "installer.iss": [
+    "installer/netpulse.iss": [
         (
             re.compile(r'(?m)^#define MyAppVersion "(\d+\.\d+\.\d+)"\s*$'),
             '#define MyAppVersion "{}"',

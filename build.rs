@@ -10,6 +10,7 @@ fn main() {
     {
         let mut res = winresource::WindowsResource::new();
         res.set_manifest_file("assets/netpulse.manifest");
+        res.set_icon("assets/netpulse.ico");
         res.set("ProductName", "NetPulse");
         res.set(
             "FileDescription",

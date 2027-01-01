@@ -266,3 +266,48 @@ fn test_settings_persistence_and_validation() {
     cfg.sampling_interval_ms = 10;
     assert!(cfg.validate().is_err());
 }
+
+#[test]
+fn test_startup_command_line_quotes_path_and_appends_flag() {
+    use crate::platform::startup_command_line;
+    use std::path::Path;
+
+    let with_flag =
+        startup_command_line(Path::new(r"C:\Program Files\NetPulse\netpulse.exe"), true);
+    assert_eq!(
+        with_flag,
+        r#""C:\Program Files\NetPulse\netpulse.exe" --minimized"#
+    );
+
+    let without_flag = startup_command_line(Path::new(r"C:\Apps\NetPulse\netpulse.exe"), false);
+    assert_eq!(without_flag, r#""C:\Apps\NetPulse\netpulse.exe""#);
+    // Paths without spaces are still quoted for safety.
+    assert!(without_flag.starts_with('"') && without_flag.ends_with('"'));
+}
+
+#[test]
+fn test_widget_position_clamp_recovers_offscreen_coordinates() {
+    use crate::platform::clamp_widget_position;
+
+    // Far off the top-left edge -> brought back to the virtual desktop origin.
+    let (x, y) = clamp_widget_position(-9_999, -9_999, 264, 78);
+    assert!(x > -9_999 && y > -9_999);
+
+    // Far beyond the bottom-right -> clamped inside the desktop.
+    let (x2, y2) = clamp_widget_position(99_999, 99_999, 264, 78);
+    assert!(x2 < 99_999 && y2 < 99_999);
+}
+
+#[test]
+fn test_updater_module_is_wired_and_version_surfaces_exist() {
+    // The updater module must be reachable from the library root and the
+    // installer script must live at the relocated installer/ path.
+    assert!(crate::updater::LATEST_RELEASE_URL.starts_with("https://"));
+    assert!(crate::updater::TRUSTED_DOWNLOAD_PREFIX
+        .starts_with("https://github.com/SudhirDevOps1/NETPULSE/releases/download/"));
+
+    let installer = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("installer")
+        .join("netpulse.iss");
+    assert!(installer.exists(), "installer/netpulse.iss must exist");
+}

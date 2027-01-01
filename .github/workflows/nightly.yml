@@ -39,7 +39,7 @@ jobs:
 
       - name: Build setup.exe
         shell: cmd
-        run: '"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss'
+        run: '"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\netpulse.iss'
 
       - name: Move moving pre-release tag
         run: |

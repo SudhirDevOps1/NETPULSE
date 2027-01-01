@@ -7,6 +7,7 @@ pub mod monitor;
 pub mod notifications;
 pub mod platform;
 pub mod speedtest;
+pub mod updater;
 
 /// Maps a sequence of measured values to normalized `(x, y)` plot points.
 fn normalize_points(values: &[f64], max_y: f64, width: f32, height: f32) -> Vec<(f32, f32)> {

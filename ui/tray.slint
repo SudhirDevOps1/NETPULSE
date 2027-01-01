@@ -1,0 +1,57 @@
+// NetPulse system tray icon (Windows notification area).
+//
+// This is a top-level `SystemTrayIcon` component (it must NOT be placed inside
+// a Window). It intentionally does not import the app Palette: a tray root
+// gets its own global instances, and the native menu renders with OS colors.
+// The icon pixels are fed from Rust (`tray_icon` property) so no image decoder
+// or external asset path is required at runtime.
+
+export component TrayIcon inherits SystemTrayIcon {
+    // Custom property guarantees a generated `set_tray_icon(Image)` accessor.
+    in property <image> tray_icon;
+    in property <string> update_version: "";
+    in property <bool> update_ready: false;
+    in property <bool> widget_visible: true;
+
+    icon: root.tray_icon;
+    title: "NetPulse";
+    tooltip: "NetPulse — Monitor. Analyze. Understand.";
+    visible: true;
+
+    callback open_dashboard();
+    callback toggle_widget();
+    callback check_updates();
+    callback install_update();
+    callback exit_app();
+
+    Menu {
+        MenuItem {
+            title: "Open Dashboard";
+            activated => { root.open_dashboard(); }
+        }
+        MenuItem {
+            title: root.widget_visible ? "Hide Floating Widget" : "Show Floating Widget";
+            activated => { root.toggle_widget(); }
+        }
+
+        MenuSeparator { }
+
+        MenuItem {
+            title: root.update_version != ""
+                ? "Check for Updates  (" + root.update_version + " available)"
+                : "Check for Updates";
+            activated => { root.check_updates(); }
+        }
+        if root.update_ready : MenuItem {
+            title: "Install Update and Restart";
+            activated => { root.install_update(); }
+        }
+
+        MenuSeparator { }
+
+        MenuItem {
+            title: "Exit NetPulse";
+            activated => { root.exit_app(); }
+        }
+    }
+}

@@ -7,7 +7,7 @@ on:
     paths:
       - "Cargo.toml"
       - "Cargo.lock"
-      - "installer.iss"
+      - "installer/**"
       - "README.md"
       - ".release-please-manifest.json"
       - ".github/workflows/version-check.yml"
@@ -15,7 +15,7 @@ on:
     paths:
       - "Cargo.toml"
       - "Cargo.lock"
-      - "installer.iss"
+      - "installer/**"
       - "README.md"
       - ".release-please-manifest.json"
       - "scripts/version.py"
