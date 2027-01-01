@@ -66,11 +66,10 @@ impl SemVer {
             .strip_prefix('v')
             .or_else(|| trimmed.strip_prefix('V'))
             .unwrap_or(trimmed);
-        // Drop pre-release (`-rc.1`) and build metadata (`+sha`) before parsing.
-        let core = match trimmed.find(|c| c == '-' || c == '+') {
-            Some(idx) => &trimmed[..idx],
-            None => trimmed,
-        };
+        // Drop pre-release (`-rc.1`) and build metadata (`+sha`) before splitting.
+        let core = trimmed
+            .split_once(['-', '+'])
+            .map_or(trimmed, |(head, _)| head);
         let mut parts = core.split('.');
         let major = parts.next()?.parse().ok()?;
         let minor = parts.next()?.parse().ok()?;

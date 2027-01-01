@@ -23,6 +23,10 @@ export component TrayIcon inherits SystemTrayIcon {
     callback install_update();
     callback exit_app();
 
+    // On Windows a plain left-click fires the built-in `clicked`; forward it
+    // to the same restore-dashboard action as the menu entry.
+    clicked => { root.open_dashboard(); }
+
     Menu {
         MenuItem {
             title: "Open Dashboard";

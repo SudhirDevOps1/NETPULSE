@@ -1643,19 +1643,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Native tray menu actions.
     if let Some(tray_icon) = tray.as_ref() {
-        // Left-click the tray icon itself restores the dashboard (Windows
-        // fires the built-in `clicked` callback on left-click).
+        // Both the tray left-click (forwarded in tray.slint) and the menu
+        // "Open Dashboard" entry invoke this callback.
         let mw_weak = main_window.as_weak();
-        tray_icon.on_clicked({
-            let mw_weak = mw_weak.clone();
-            move || {
-                if let Some(mw) = mw_weak.upgrade() {
-                    let _ = mw.show();
-                    mw.window().set_minimized(false);
-                }
-            }
-        });
-        // Menu "Open Dashboard": same restore action.
         tray_icon.on_open_dashboard(move || {
             if let Some(mw) = mw_weak.upgrade() {
                 let _ = mw.show();
