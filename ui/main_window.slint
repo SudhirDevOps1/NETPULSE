@@ -30,7 +30,7 @@ component PageTitle inherits HorizontalLayout {
         background: #12305c;
         Icon {
             kind: root.icon_kind;
-            color: #2f9dff;
+            tint: #2f9dff;
             size: 22px;
             weight: 2.2px;
             x: (parent.width - self.width) / 2;
@@ -103,7 +103,7 @@ component IconButton inherits Rectangle {
 
     Icon {
         kind: root.icon_kind;
-        color: root.icon_color;
+        tint: root.icon_color;
         size: 19px;
         weight: 1.9px;
         x: (parent.width - self.width) / 2;
@@ -127,7 +127,7 @@ component WindowControlButton inherits Rectangle {
 
     Icon {
         kind: root.icon_kind;
-        color: touch.has-hover && root.danger ? #ffffff : #b9c4e6;
+        tint: touch.has-hover && root.danger ? #ffffff : #b9c4e6;
         size: 12px;
         weight: 2.0px;
         x: (parent.width - self.width) / 2;
@@ -159,7 +159,7 @@ component ToolTile inherits Rectangle {
 
         Icon {
             kind: root.icon_kind;
-            color: root.accent;
+            tint: root.accent;
             size: 23px;
             weight: 2.2px;
 
@@ -216,7 +216,7 @@ component ConnRow inherits HorizontalLayout {
     }
     if root.show_bars : Icon {
         kind: "signal";
-        color: root.value_green ? (Palette.dark ? #32ffc4 : #079a6c) : Palette.text_muted;
+        tint: root.value_green ? (Palette.dark ? #32ffc4 : #079a6c) : Palette.text_muted;
         size: 17px;
         weight: 2.4px;
     }
@@ -275,7 +275,7 @@ component StatRow inherits HorizontalLayout {
         background: root.icon_color.transparentize(0.85);
         Icon {
             kind: root.icon_kind;
-            color: root.icon_color;
+            tint: root.icon_color;
             size: 18px;
             weight: 2.3px;
             x: (parent.width - self.width) / 2;
@@ -393,7 +393,7 @@ component SpeedCard inherits Rectangle {
                 background: root.accent.transparentize(0.83);
                 Icon {
                     kind: root.icon_kind;
-                    color: root.accent;
+                    tint: root.accent;
                     size: 22px;
                     weight: 2.5px;
                     x: (parent.width - self.width) / 2;
@@ -417,6 +417,23 @@ component SpeedCard inherits Rectangle {
             overflow: elide;
         }
     }
+}
+
+// Period selector used on the Statistics page.
+component WrapPeriods inherits HorizontalLayout {
+    in property <int> active_index: 0;
+    callback picked(int);
+
+    spacing: 6px;
+
+    UsageTab { label: "Today"; pref_width: 68px; active: root.active_index == 0; clicked => { root.picked(0); } }
+    UsageTab { label: "Yesterday"; pref_width: 84px; active: root.active_index == 1; clicked => { root.picked(1); } }
+    UsageTab { label: "7 Days"; pref_width: 72px; active: root.active_index == 2; clicked => { root.picked(2); } }
+    UsageTab { label: "30 Days"; pref_width: 76px; active: root.active_index == 3; clicked => { root.picked(3); } }
+    UsageTab { label: "This Month"; pref_width: 90px; active: root.active_index == 4; clicked => { root.picked(4); } }
+    UsageTab { label: "Prev Month"; pref_width: 90px; active: root.active_index == 5; clicked => { root.picked(5); } }
+    UsageTab { label: "This Year"; pref_width: 78px; active: root.active_index == 6; clicked => { root.picked(6); } }
+    UsageTab { label: "Prev Year"; pref_width: 78px; active: root.active_index == 7; clicked => { root.picked(7); } }
 }
 
 export component MainWindow inherits Window {
@@ -653,7 +670,7 @@ export component MainWindow inherits Window {
 
                                 Icon {
                                     kind: "lightning";
-                                    color: #ffd43b;
+                                    tint: #ffd43b;
                                     size: 15px;
                                 }
                                 Text {
@@ -727,8 +744,8 @@ export component MainWindow inherits Window {
                                     HorizontalLayout {
                                         alignment: center;
                                         spacing: 4px;
-                                        Icon { kind: "lightning"; color: #c7d0ee; size: 13px; }
-                                        Icon { kind: Palette.dark ? "moon" : "sun"; color: #7aa7ff; size: 16px; }
+                                        Icon { kind: "lightning"; tint: #c7d0ee; size: 13px; }
+                                        Icon { kind: Palette.dark ? "moon" : "sun"; tint: #7aa7ff; size: 16px; }
                                     }
                                     touch_theme := TouchArea {
                                         mouse-cursor: pointer;
@@ -869,7 +886,7 @@ export component MainWindow inherits Window {
 
                                             Icon {
                                                 kind: "wifi";
-                                                color: root.internet_connected ? (Palette.dark ? #32ffc4 : #079a6c) : Palette.accent_red;
+                                                tint: root.internet_connected ? (Palette.dark ? #32ffc4 : #079a6c) : Palette.accent_red;
                                                 size: 30px;
                                                 weight: 2.5px;
                                                 x: (parent.width - self.width) / 2;
@@ -989,7 +1006,7 @@ export component MainWindow inherits Window {
                                         spacing: 9px;
                                         cross-axis-alignment: center;
 
-                                        Icon { kind: "stats"; color: Palette.accent_blue; size: 20px; weight: 2.3px; }
+                                        Icon { kind: "stats"; tint: Palette.accent_blue; size: 20px; weight: 2.3px; }
                                         Text {
                                             text: "Usage Overview";
                                             color: Palette.text_primary;
@@ -1142,7 +1159,7 @@ export component MainWindow inherits Window {
                                         spacing: 9px;
                                         cross-axis-alignment: center;
 
-                                        Icon { kind: "bar-chart"; color: Palette.accent_blue; size: 20px; weight: 3.0px; }
+                                        Icon { kind: "bar-chart"; tint: Palette.accent_blue; size: 20px; weight: 3.0px; }
                                         Text {
                                             text: "Statistics";
                                             color: Palette.text_primary;
@@ -1224,7 +1241,7 @@ export component MainWindow inherits Window {
                                         spacing: 9px;
                                         cross-axis-alignment: center;
 
-                                        Icon { kind: "wrench"; color: Palette.accent_blue; size: 20px; weight: 2.0px; }
+                                        Icon { kind: "wrench"; tint: Palette.accent_blue; size: 20px; weight: 2.0px; }
                                         Text {
                                             text: "Quick Tools";
                                             color: Palette.text_primary;
@@ -1233,7 +1250,7 @@ export component MainWindow inherits Window {
                                             vertical-alignment: center;
                                         }
                                         Rectangle { horizontal-stretch: 1; }
-                                        Icon { kind: "arrow-up-right"; color: Palette.text_secondary; size: 17px; weight: 2.0px; }
+                                        Icon { kind: "arrow-up-right"; tint: Palette.text_secondary; size: 17px; weight: 2.0px; }
                                     }
 
                                     Rectangle { height: 12px; }
@@ -1343,7 +1360,7 @@ export component MainWindow inherits Window {
                                         HorizontalLayout {
                                             spacing: 8px;
                                             cross-axis-alignment: center;
-                                            Icon { kind: "history"; color: Palette.accent_blue; size: 17px; }
+                                            Icon { kind: "history"; tint: Palette.accent_blue; size: 17px; }
                                             Text { text: "Range: " + root.stat_range_label; color: Palette.accent_blue; font-size: 14px; font-weight: 700; vertical-alignment: center; }
                                         }
 
@@ -1386,7 +1403,7 @@ export component MainWindow inherits Window {
                                         HorizontalLayout {
                                             spacing: 10px;
                                             cross-axis-alignment: center;
-                                            Icon { kind: "database"; color: Palette.accent_blue; size: 20px; }
+                                            Icon { kind: "database"; tint: Palette.accent_blue; size: 20px; }
                                             Text { text: "Local SQLite Database (WAL Mode)"; color: Palette.text_primary; font-size: 16px; font-weight: 700; vertical-alignment: center; }
                                         }
                                         DetailRow { label: "Database Location"; value: root.db_path_text; }
@@ -1428,7 +1445,7 @@ export component MainWindow inherits Window {
                                                 background: root.internet_connected ? #0b2b26 : #3a161b;
                                                 Icon {
                                                     kind: "wifi";
-                                                    color: root.internet_connected ? Palette.accent_emerald : Palette.accent_red;
+                                                    tint: root.internet_connected ? Palette.accent_emerald : Palette.accent_red;
                                                     size: 24px;
                                                     x: (parent.width - self.width) / 2;
                                                     y: (parent.height - self.height) / 2;
@@ -1480,7 +1497,7 @@ export component MainWindow inherits Window {
                                         horizontal-stretch: 1;
                                         VerticalLayout {
                                             padding: 20px; spacing: 10px;
-                                            Rectangle { width: 44px; height: 44px; border-radius: 12px; background: #12203f; Icon { kind: "target"; color: #2f9dff; size: 23px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; } }
+                                            Rectangle { width: 44px; height: 44px; border-radius: 12px; background: #12203f; Icon { kind: "target"; tint: #2f9dff; size: 23px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; } }
                                             Text { text: "Diagnostics"; color: Palette.text_primary; font-size: 17px; font-weight: 700; }
                                             Text { text: "Real ICMP ping, DNS lookup, IP information and a full connectivity audit."; color: Palette.text_secondary; font-size: 13px; wrap: word-wrap; }
                                             Rectangle { vertical-stretch: 1; min-height: 6px; }
@@ -1491,7 +1508,7 @@ export component MainWindow inherits Window {
                                         horizontal-stretch: 1;
                                         VerticalLayout {
                                             padding: 20px; spacing: 10px;
-                                            Rectangle { width: 44px; height: 44px; border-radius: 12px; background: #2e2412; Icon { kind: "lightning"; color: #fbbf24; size: 23px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; } }
+                                            Rectangle { width: 44px; height: 44px; border-radius: 12px; background: #2e2412; Icon { kind: "lightning"; tint: #fbbf24; size: 23px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; } }
                                             Text { text: "Speed Test"; color: Palette.text_primary; font-size: 17px; font-weight: 700; }
                                             Text { text: "Manual on-demand download, upload, latency and jitter measurement."; color: Palette.text_secondary; font-size: 13px; wrap: word-wrap; }
                                             Rectangle { vertical-stretch: 1; min-height: 6px; }
@@ -1505,7 +1522,7 @@ export component MainWindow inherits Window {
                                         horizontal-stretch: 1;
                                         VerticalLayout {
                                             padding: 20px; spacing: 10px;
-                                            Rectangle { width: 44px; height: 44px; border-radius: 12px; background: #1e1640; Icon { kind: "pin"; color: #b15cff; size: 23px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; } }
+                                            Rectangle { width: 44px; height: 44px; border-radius: 12px; background: #1e1640; Icon { kind: "pin"; tint: #b15cff; size: 23px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; } }
                                             Text { text: "Desktop Widget"; color: Palette.text_primary; font-size: 17px; font-weight: 700; }
                                             Text { text: "Floating always-on-top live mini dashboard for your desktop."; color: Palette.text_secondary; font-size: 13px; wrap: word-wrap; }
                                             Rectangle { vertical-stretch: 1; min-height: 6px; }
@@ -1516,7 +1533,7 @@ export component MainWindow inherits Window {
                                         horizontal-stretch: 1;
                                         VerticalLayout {
                                             padding: 20px; spacing: 10px;
-                                            Rectangle { width: 44px; height: 44px; border-radius: 12px; background: #13302a; Icon { kind: "database"; color: #27e59b; size: 23px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; } }
+                                            Rectangle { width: 44px; height: 44px; border-radius: 12px; background: #13302a; Icon { kind: "database"; tint: #27e59b; size: 23px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; } }
                                             Text { text: "Reports & Backup"; color: Palette.text_primary; font-size: 17px; font-weight: 700; }
                                             Text { text: "CSV/JSON exports and safe SQLite database backups."; color: Palette.text_secondary; font-size: 13px; wrap: word-wrap; }
                                             Rectangle { vertical-stretch: 1; min-height: 6px; }
@@ -1611,7 +1628,7 @@ export component MainWindow inherits Window {
                                                 width: 64px; height: 64px; border-radius: 18px;
                                                 background: @linear-gradient(145deg, #13317c 0%, #0b1d52 58%, #071230 100%);
                                                 border-width: 1px; border-color: #27448f;
-                                                Icon { kind: "wifi"; color: #3aa7ff; size: 34px; weight: 2.6px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                                                Icon { kind: "wifi"; tint: #3aa7ff; size: 34px; weight: 2.6px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
                                             }
                                             VerticalLayout {
                                                 spacing: 2px;
@@ -1637,7 +1654,7 @@ export component MainWindow inherits Window {
                                         HorizontalLayout {
                                             spacing: 10px;
                                             cross-axis-alignment: center;
-                                            Icon { kind: "crown"; color: #b15cff; size: 20px; }
+                                            Icon { kind: "crown"; tint: #b15cff; size: 20px; }
                                             Text {
                                                 horizontal-stretch: 1;
                                                 text: "Pro Experience unlocked: NetPulse is fully featured for everyone — all premium features are free, open and local-first.";
@@ -1650,7 +1667,7 @@ export component MainWindow inherits Window {
                                         HorizontalLayout {
                                             spacing: 10px;
                                             cross-axis-alignment: center;
-                                            Icon { kind: "check"; color: Palette.accent_emerald; size: 20px; }
+                                            Icon { kind: "check"; tint: Palette.accent_emerald; size: 20px; }
                                             Text {
                                                 horizontal-stretch: 1;
                                                 text: "Privacy-first guarantee: no accounts, no telemetry uploads, no background speed tests. All traffic statistics stay on this machine.";
@@ -1765,7 +1782,7 @@ export component MainWindow inherits Window {
                                         HorizontalLayout {
                                             spacing: 9px;
                                             cross-axis-alignment: center;
-                                            Icon { kind: "info"; color: Palette.accent_blue; size: 17px; }
+                                            Icon { kind: "info"; tint: Palette.accent_blue; size: 17px; }
                                             Text { text: "Test Status"; color: Palette.text_primary; font-size: 14px; font-weight: 700; vertical-alignment: center; }
                                         }
                                         Text { text: root.speed_test_status; color: Palette.text_secondary; font-size: 13px; wrap: word-wrap; }
@@ -1830,7 +1847,7 @@ export component MainWindow inherits Window {
                                         HorizontalLayout {
                                             spacing: 9px;
                                             cross-axis-alignment: center;
-                                            Icon { kind: "download"; color: Palette.accent_blue; size: 18px; }
+                                            Icon { kind: "download"; tint: Palette.accent_blue; size: 18px; }
                                             Text { text: "Export from SQLite Records"; color: Palette.text_primary; font-size: 15px; font-weight: 700; vertical-alignment: center; }
                                         }
                                         HorizontalLayout {
@@ -1859,7 +1876,7 @@ export component MainWindow inherits Window {
                                                 padding: 12px;
                                                 spacing: 9px;
                                                 cross-axis-alignment: center;
-                                                Icon { kind: "check"; color: Palette.accent_emerald; size: 16px; }
+                                                Icon { kind: "check"; tint: Palette.accent_emerald; size: 16px; }
                                                 Text { horizontal-stretch: 1; text: root.export_status; color: Palette.accent_emerald; font-size: 12.5px; font-weight: 500; wrap: word-wrap; }
                                             }
                                         }
@@ -1885,7 +1902,7 @@ export component MainWindow inherits Window {
 
                             Icon {
                                 kind: "trend-up";
-                                color: root.internet_connected ? (Palette.dark ? #2fe0c0 : #079a6c) : Palette.text_muted;
+                                tint: root.internet_connected ? (Palette.dark ? #2fe0c0 : #079a6c) : Palette.text_muted;
                                 size: 18px;
                                 weight: 2.2px;
                             }
@@ -1957,7 +1974,7 @@ export component MainWindow inherits Window {
                                     spacing: 7px;
                                     cross-axis-alignment: center;
 
-                                    Icon { kind: "monitor"; color: Palette.dark ? #dfe6ff : #2a365c; size: 17px; weight: 2.0px; }
+                                    Icon { kind: "monitor"; tint: Palette.dark ? #dfe6ff : #2a365c; size: 17px; weight: 2.0px; }
                                     Text {
                                         horizontal-stretch: 1;
                                         text: root.os_label;
@@ -1975,21 +1992,4 @@ export component MainWindow inherits Window {
             }
         }
     }
-}
-
-// Period selector used on the Statistics page.
-component WrapPeriods inherits HorizontalLayout {
-    in property <int> active_index: 0;
-    callback picked(int);
-
-    spacing: 6px;
-
-    UsageTab { label: "Today"; pref_width: 68px; active: root.active_index == 0; clicked => { root.picked(0); } }
-    UsageTab { label: "Yesterday"; pref_width: 84px; active: root.active_index == 1; clicked => { root.picked(1); } }
-    UsageTab { label: "7 Days"; pref_width: 72px; active: root.active_index == 2; clicked => { root.picked(2); } }
-    UsageTab { label: "30 Days"; pref_width: 76px; active: root.active_index == 3; clicked => { root.picked(3); } }
-    UsageTab { label: "This Month"; pref_width: 90px; active: root.active_index == 4; clicked => { root.picked(4); } }
-    UsageTab { label: "Prev Month"; pref_width: 90px; active: root.active_index == 5; clicked => { root.picked(5); } }
-    UsageTab { label: "This Year"; pref_width: 78px; active: root.active_index == 6; clicked => { root.picked(6); } }
-    UsageTab { label: "Prev Year"; pref_width: 78px; active: root.active_index == 7; clicked => { root.picked(7); } }
 }

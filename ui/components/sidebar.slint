@@ -31,7 +31,7 @@ component NavItem inherits Rectangle {
 
         Icon {
             kind: root.active && root.active_icon != "" ? root.active_icon : root.icon;
-            color: root.active ? #ffffff : #a7afcd;
+            tint: root.active ? #ffffff : #a7afcd;
             size: 22px;
             weight: 1.9px;
         }
@@ -271,7 +271,7 @@ export component Sidebar inherits Rectangle {
                         }
                         Icon {
                             kind: "heart";
-                            color: #ff6a5e;
+                            tint: #ff6a5e;
                             size: 14px;
                         }
                     }
@@ -330,7 +330,7 @@ export component Sidebar inherits Rectangle {
 
                 Icon {
                     kind: "signal";
-                    color: root.internet_connected ? #8ef5c9 : #56617f;
+                    tint: root.internet_connected ? #8ef5c9 : #56617f;
                     size: 20px;
                     weight: 1.9px;
                 }

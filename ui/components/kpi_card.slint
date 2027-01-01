@@ -46,7 +46,7 @@ export component KpiCard inherits Rectangle {
 
                 Icon {
                     kind: root.icon_kind;
-                    color: root.accent;
+                    tint: root.accent;
                     size: 34px;
                     weight: 2.6px;
                     x: (parent.width - self.width) / 2;
@@ -98,7 +98,7 @@ export component KpiCard inherits Rectangle {
 
                 Icon {
                     kind: root.delta_up ? "arrow-up" : "arrow-down";
-                    color: root.delta_good ? (Palette.dark ? #39ffce : #079a6c) : Palette.accent_red;
+                    tint: root.delta_good ? (Palette.dark ? #39ffce : #079a6c) : Palette.accent_red;
                     size: 11px;
                     weight: 2.8px;
                 }
