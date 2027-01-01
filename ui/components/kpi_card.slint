@@ -26,55 +26,56 @@ export component KpiCard inherits Rectangle {
     border-width: 1px;
     border-color: root.card_border;
     clip: true;
-    min-height: 150px;
+    min-height: 142px;
 
     VerticalLayout {
         spacing: 0px;
 
         HorizontalLayout {
-            padding-left: 22px;
-            padding-right: 20px;
-            padding-top: 20px;
+            padding-left: 14px;
+            padding-right: 12px;
+            padding-top: 16px;
             cross-axis-alignment: center;
-            spacing: 16px;
+            spacing: 12px;
 
             Rectangle {
-                width: 62px;
-                height: 62px;
-                border-radius: 16px;
+                width: 48px;
+                height: 48px;
+                border-radius: 13px;
                 background: root.tile_bg;
 
                 Icon {
                     kind: root.icon_kind;
                     tint: root.accent;
-                    size: 34px;
-                    weight: 2.6px;
+                    size: 26px;
+                    weight: 2.5px;
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
                 }
             }
 
             VerticalLayout {
-                spacing: 3px;
-                padding-top: 3px;
+                spacing: 2px;
+                padding-top: 2px;
+                horizontal-stretch: 1;
 
                 Text {
                     text: root.title;
                     color: root.title_color;
-                    font-size: 14px;
+                    font-size: 13px;
                     font-weight: 500;
                     letter-spacing: 0.1px;
                     overflow: elide;
                 }
 
                 HorizontalLayout {
-                    spacing: 7px;
+                    spacing: 5px;
                     alignment: start;
 
                     Text {
                         text: root.value;
                         color: Palette.text_primary;
-                        font-size: 29px;
+                        font-size: 24px;
                         font-weight: 800;
                         letter-spacing: -0.4px;
                     }
@@ -82,31 +83,29 @@ export component KpiCard inherits Rectangle {
                     Text {
                         text: root.unit;
                         color: Palette.text_primary;
-                        font-size: 16px;
+                        font-size: 14px;
                         font-weight: 700;
                         vertical-alignment: bottom;
                     }
                 }
             }
 
-            Rectangle { horizontal-stretch: 1; }
-
             if root.show_delta && root.delta_text != "" : HorizontalLayout {
-                spacing: 3px;
+                spacing: 2px;
                 alignment: start;
                 cross-axis-alignment: center;
 
                 Icon {
                     kind: root.delta_up ? "arrow-up" : "arrow-down";
                     tint: root.delta_good ? (Palette.dark ? #39ffce : #079a6c) : Palette.accent_red;
-                    size: 11px;
+                    size: 10px;
                     weight: 2.8px;
                 }
 
                 Text {
                     text: root.delta_text;
                     color: root.delta_good ? (Palette.dark ? #39ffce : #079a6c) : Palette.accent_red;
-                    font-size: 13px;
+                    font-size: 12px;
                     font-weight: 700;
                 }
             }
