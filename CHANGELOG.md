@@ -5,6 +5,13 @@ All notable changes to NetPulse are documented in this file.
 This file is owned and updated automatically by
 [Release Please](https://github.com/googleapis/release-please) — do not edit by hand.
 
+## [1.1.1](https://github.com/SudhirDevOps1/NETPULSE/compare/v1.1.0...v1.1.1) (2027-01-01)
+
+
+### 🐛 Bug Fixes
+
+* **ui:** 🐛 make layout responsive and add dashboard scroll ([#10](https://github.com/SudhirDevOps1/NETPULSE/issues/10)) ([8e378c6](https://github.com/SudhirDevOps1/NETPULSE/commit/8e378c6712b9d78b5ae13967245ab2858216a140))
+
 ## [1.1.0](https://github.com/SudhirDevOps1/NETPULSE/compare/v1.0.0...v1.1.0) (2027-01-01)
 
 
