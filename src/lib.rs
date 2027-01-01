@@ -206,13 +206,12 @@ pub fn donut_arc_slices(dl_share: f64) -> [String; 5] {
         ul_weight / 2.0,
     ];
     let mut start = -90.0_f64;
-    let slices = weights.map(|w| {
+    weights.map(|w| {
         let sweep = total * (w / denom);
         let p = arc_polyline(cx, cy, r, start, sweep, 14);
         start += sweep;
         p
-    });
-    slices
+    })
 }
 
 pub fn format_duration(secs: u64) -> String {

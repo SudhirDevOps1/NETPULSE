@@ -111,10 +111,7 @@ pub fn spawn_batch_writer(db: Database) -> BatchWriterHandle {
 
             let next = if shutting_down {
                 // Drain everything still in the channel before the final flush.
-                match rx.try_recv() {
-                    Ok(cmd) => Some(cmd),
-                    Err(_) => None,
-                }
+                rx.try_recv().ok()
             } else {
                 tokio::select! {
                     msg = rx.recv() => msg,
