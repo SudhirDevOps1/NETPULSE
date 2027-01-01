@@ -178,7 +178,18 @@ pub fn run_ping_series(target: &str, count: usize, timeout_ms: u32) -> Result<Pi
     let mut resolved_ip = None;
 
     for i in 0..count {
-        let res = ping_once(target, timeout_ms)?;
+        let res = match ping_once(target, timeout_ms) {
+            Ok(r) => r,
+            Err(e) => PingResult {
+                target: target.to_string(),
+                resolved_ip: None,
+                reachable: false,
+                latency_ms: None,
+                ttl: None,
+                method: "ICMP/TCP".into(),
+                error: Some(e.to_string()),
+            },
+        };
         if resolved_ip.is_none() {
             resolved_ip = res.resolved_ip.clone();
         }

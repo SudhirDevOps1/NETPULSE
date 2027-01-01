@@ -61,8 +61,13 @@ pub fn set_start_with_windows(enabled: bool) -> Result<()> {
             }
             info!("Enabled NetPulse Windows startup entry");
         } else {
-            let _ = RegDeleteValueW(hkey, PCWSTR(value_name.as_ptr()));
+            let del = RegDeleteValueW(hkey, PCWSTR(value_name.as_ptr()));
             let _ = RegCloseKey(hkey);
+            if del.is_err() && del != windows::Win32::Foundation::ERROR_FILE_NOT_FOUND {
+                return Err(NetPulseError::WindowsApi(format!(
+                    "RegDeleteValueW failed: {del:?}"
+                )));
+            }
             info!("Removed NetPulse Windows startup entry");
         }
     }
@@ -105,7 +110,7 @@ pub fn apply_floating_widget_styles(
         }
         SetWindowLongW(hwnd, GWL_EXSTYLE, ex_style as i32);
 
-        let alpha = (opacity.clamp(0.30, 1.0) * 255.0).round() as u8;
+        let alpha = (opacity.clamp(0.35, 1.0) * 255.0).round() as u8;
         let _ = SetLayeredWindowAttributes(
             hwnd,
             windows::Win32::Foundation::COLORREF(0),
@@ -137,6 +142,66 @@ pub fn apply_floating_widget_styles(
     _opacity: f32,
     _click_through: bool,
 ) {
+}
+
+/// Locates the floating widget's native top-level window by title (the Slint window
+/// title is unique per running instance) and applies the configured native styles.
+/// Returns true when the HWND was found and styled.
+#[cfg(windows)]
+pub fn apply_floating_widget_styles_by_title(
+    title: &str,
+    always_on_top: bool,
+    opacity: f32,
+    click_through: bool,
+) -> bool {
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
+
+    let wide: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        match FindWindowW(PCWSTR::null(), PCWSTR(wide.as_ptr())) {
+            Ok(hwnd) if !hwnd.0.is_null() => {
+                apply_floating_widget_styles(
+                    hwnd.0 as isize,
+                    always_on_top,
+                    opacity,
+                    click_through,
+                );
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn apply_floating_widget_styles_by_title(
+    _title: &str,
+    _always_on_top: bool,
+    _opacity: f32,
+    _click_through: bool,
+) -> bool {
+    false
+}
+
+/// Schedules native widget styling off the UI thread (the Slint/winit window is created
+/// asynchronously when shown, so retry briefly until its HWND exists).
+pub fn schedule_widget_styles(always_on_top: bool, opacity: f32, click_through: bool) {
+    std::thread::spawn(move || {
+        for attempt in 0..10 {
+            if attempt > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(150));
+            }
+            if apply_floating_widget_styles_by_title(
+                "NetPulse Widget",
+                always_on_top,
+                opacity,
+                click_through,
+            ) {
+                break;
+            }
+        }
+    });
 }
 
 /// Detects the real Windows edition from the registry (`CurrentBuildNumber`):

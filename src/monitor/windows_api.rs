@@ -25,16 +25,12 @@ pub fn enumerate_adapters() -> Result<Vec<AdapterSnapshot>> {
     // Step 1: Collect IPv4, IPv6, and default gateway addresses keyed by LUID via GetAdaptersAddresses.
     let mut ip_map: HashMap<u64, (String, String, String)> = HashMap::new();
     unsafe {
+        let mut buf: Vec<u8> = Vec::new();
         let mut buf_len: u32 = 16 * 1024;
-        let mut buf: Vec<u8> = vec![0u8; buf_len as usize];
-        let mut ret = GetAdaptersAddresses(
-            AF_UNSPEC.0 as u32,
-            GAA_FLAG_INCLUDE_GATEWAYS,
-            None,
-            Some(buf.as_mut_ptr() as *mut IP_ADAPTER_ADDRESSES_LH),
-            &mut buf_len,
-        );
-        if ret == ERROR_BUFFER_OVERFLOW.0 {
+        let mut ret = ERROR_BUFFER_OVERFLOW.0;
+        // GetAdaptersAddresses can grow between the size probe and the real call (adapters
+        // added/removed concurrently), so retry with the new length a few times.
+        for _ in 0..4 {
             buf.resize(buf_len as usize, 0);
             ret = GetAdaptersAddresses(
                 AF_UNSPEC.0 as u32,
@@ -43,6 +39,9 @@ pub fn enumerate_adapters() -> Result<Vec<AdapterSnapshot>> {
                 Some(buf.as_mut_ptr() as *mut IP_ADAPTER_ADDRESSES_LH),
                 &mut buf_len,
             );
+            if ret != ERROR_BUFFER_OVERFLOW.0 {
+                break;
+            }
         }
         if ret == 0 {
             let mut ptr = buf.as_ptr() as *const IP_ADAPTER_ADDRESSES_LH;
@@ -191,7 +190,9 @@ pub fn enumerate_adapters() -> Result<Vec<AdapterSnapshot>> {
 /// interface and returns real SSID, band and signal strength. Returns None when no
 /// wireless interface is connected or on non-Windows hosts — never fabricated.
 #[cfg(windows)]
-pub fn query_wifi_details() -> Option<crate::monitor::types::WifiDetails> {
+pub fn query_wifi_details_for(
+    adapter_description: &str,
+) -> Option<crate::monitor::types::WifiDetails> {
     use crate::monitor::types::WifiDetails;
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::NetworkManagement::WiFi::{
@@ -199,6 +200,8 @@ pub fn query_wifi_details() -> Option<crate::monitor::types::WifiDetails> {
         WlanEnumInterfaces, WlanFreeMemory, WlanOpenHandle, WlanQueryInterface,
         WLAN_CONNECTION_ATTRIBUTES, WLAN_INTERFACE_INFO, WLAN_INTERFACE_INFO_LIST,
     };
+
+    let wanted = adapter_description.trim().to_ascii_lowercase();
 
     // wlan_interface_state_connected
     const WLAN_INTERFACE_STATE_CONNECTED_I32: i32 = 1;
@@ -221,8 +224,29 @@ pub fn query_wifi_details() -> Option<crate::monitor::types::WifiDetails> {
             let infos: &[WLAN_INTERFACE_INFO] =
                 std::slice::from_raw_parts(list.InterfaceInfo.as_ptr(), count);
 
+            // Prefer the WLAN interface whose description matches the active adapter so a
+            // second connected Wi-Fi radio can never be reported under the wrong adapter.
+            let ordered: Vec<&WLAN_INTERFACE_INFO> = if wanted.is_empty() || infos.is_empty() {
+                infos.iter().collect()
+            } else {
+                let matched: Vec<&WLAN_INTERFACE_INFO> = infos
+                    .iter()
+                    .filter(|info| {
+                        let len = info_desc_end(&info.strInterfaceDescription);
+                        String::from_utf16_lossy(&info.strInterfaceDescription[..len])
+                            .to_ascii_lowercase()
+                            == wanted
+                    })
+                    .collect();
+                if matched.is_empty() {
+                    infos.iter().collect()
+                } else {
+                    matched
+                }
+            };
+
             let mut details = None;
-            for info in infos {
+            for info in ordered {
                 if info.isState.0 != WLAN_INTERFACE_STATE_CONNECTED_I32 {
                     continue;
                 }
@@ -296,8 +320,15 @@ pub fn query_wifi_details() -> Option<crate::monitor::types::WifiDetails> {
     }
 }
 
+#[cfg(windows)]
+fn info_desc_end(slice: &[u16]) -> usize {
+    slice.iter().position(|&c| c == 0).unwrap_or(slice.len())
+}
+
 #[cfg(not(windows))]
-pub fn query_wifi_details() -> Option<crate::monitor::types::WifiDetails> {
+pub fn query_wifi_details_for(
+    _adapter_description: &str,
+) -> Option<crate::monitor::types::WifiDetails> {
     None
 }
 

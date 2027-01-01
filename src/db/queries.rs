@@ -40,20 +40,29 @@ impl AnalyticsPeriod {
                 } else {
                     (today.year(), today.month() - 1)
                 };
-                let start = NaiveDate::from_ymd_opt(py, pm, 1).unwrap();
-                let next_month_first =
-                    NaiveDate::from_ymd_opt(today.year(), today.month(), 1).unwrap();
+                let start = NaiveDate::from_ymd_opt(py, pm, 1).ok_or_else(|| {
+                    NetPulseError::Validation("Invalid previous month boundary".into())
+                })?;
+                let next_month_first = NaiveDate::from_ymd_opt(today.year(), today.month(), 1)
+                    .ok_or_else(|| {
+                        NetPulseError::Validation("Invalid current month boundary".into())
+                    })?;
                 let end = next_month_first - Duration::days(1);
                 (start, end)
             }
             AnalyticsPeriod::CurrentYear => {
-                let start = NaiveDate::from_ymd_opt(today.year(), 1, 1).unwrap();
+                let start = NaiveDate::from_ymd_opt(today.year(), 1, 1)
+                    .ok_or_else(|| NetPulseError::Validation("Invalid year boundary".into()))?;
                 (start, today)
             }
             AnalyticsPeriod::PreviousYear => {
                 let py = today.year() - 1;
-                let start = NaiveDate::from_ymd_opt(py, 1, 1).unwrap();
-                let end = NaiveDate::from_ymd_opt(py, 12, 31).unwrap();
+                let start = NaiveDate::from_ymd_opt(py, 1, 1).ok_or_else(|| {
+                    NetPulseError::Validation("Invalid previous year start boundary".into())
+                })?;
+                let end = NaiveDate::from_ymd_opt(py, 12, 31).ok_or_else(|| {
+                    NetPulseError::Validation("Invalid previous year end boundary".into())
+                })?;
                 (start, end)
             }
             AnalyticsPeriod::Custom { start, end } => {

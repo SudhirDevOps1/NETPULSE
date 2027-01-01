@@ -24,7 +24,9 @@ pub fn export_period_csv(
         fs::create_dir_all(parent)?;
     }
     let stats = db.query_analytics(period)?;
-    let mut writer = csv::Writer::from_path(&dest)?;
+    let tmp = dest.with_extension("csv.tmp");
+    let _ = fs::remove_file(&tmp);
+    let mut writer = csv::Writer::from_path(&tmp)?;
     writer.write_record([
         "date",
         "rx_bytes",
@@ -49,6 +51,11 @@ pub fn export_period_csv(
         ])?;
     }
     writer.flush()?;
+    drop(writer);
+    if dest.exists() {
+        fs::remove_file(&dest)?;
+    }
+    fs::rename(&tmp, &dest)?;
     Ok(dest)
 }
 
@@ -64,12 +71,18 @@ pub fn export_period_json(
     }
     let stats = db.query_analytics(period)?;
     let envelope = ReportEnvelope {
-        application: "NetPulse 1.0.0",
+        application: concat!("NetPulse ", env!("CARGO_PKG_VERSION")),
         generated_at_local: Local::now().to_rfc3339(),
         report_type: report_label.to_string(),
         analytics: stats,
     };
     let json = serde_json::to_string_pretty(&envelope)?;
-    fs::write(&dest, json)?;
+    let tmp = dest.with_extension("json.tmp");
+    let _ = fs::remove_file(&tmp);
+    fs::write(&tmp, json)?;
+    if dest.exists() {
+        fs::remove_file(&dest)?;
+    }
+    fs::rename(&tmp, &dest)?;
     Ok(dest)
 }

@@ -47,8 +47,11 @@ pub fn run_troubleshooting(active: Option<&AdapterSnapshot>) -> TroubleshootingR
         .unwrap_or(false);
 
     let mut recommendations = Vec::new();
-    let summary = if adapter.is_up && gateway_reachable && dns_working && internet_reachable {
-        "All network checks passed (Adapter, Gateway, DNS, and Internet).".to_string()
+    let summary = if !adapter.is_up {
+        recommendations.push(
+            "The active adapter is down. Re-enable Wi-Fi or reconnect the Ethernet cable.".into(),
+        );
+        "Active adapter is down.".to_string()
     } else if !gateway_reachable {
         recommendations.push(
             "Local router/gateway is unreachable. Restart your router or reconnect Wi-Fi.".into(),
@@ -64,7 +67,7 @@ pub fn run_troubleshooting(active: Option<&AdapterSnapshot>) -> TroubleshootingR
         recommendations.push("External IP is reachable, but DNS lookup failed. Try switching DNS to 1.1.1.1 or 8.8.8.8.".into());
         "DNS resolution failure detected.".to_string()
     } else {
-        "Partial connectivity detected.".to_string()
+        "All network checks passed (Adapter, Gateway, DNS, and Internet).".to_string()
     };
 
     TroubleshootingReport {

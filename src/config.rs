@@ -88,7 +88,7 @@ pub struct WidgetSettings {
     pub always_on_top: bool,
     pub mode: WidgetMode,
     pub size_preset: WidgetSizePreset,
-    pub opacity: f32, // 0.35 ..= 1.0
+    pub opacity: f32, // 0.35 ..= 1.0 (matches settings UI slider)
     pub locked: bool,
     pub click_through: bool,
     pub pos_x: i32,
@@ -150,16 +150,16 @@ impl Default for NotificationSettings {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AppSettings {
-    pub theme: String,        // "navy_dark", "midnight_oled"
+    pub theme: String,        // "navy_dark", "daylight_light"
     pub accent_color: String, // "neon_blue", "electric_purple", "emerald"
     pub speed_unit: SpeedUnit,
     pub sampling_interval_ms: u64, // 500..=5000
-    pub ping_interval_secs: u64,   // 5..=60
+    pub ping_interval_secs: u64,   // 5..=300
     pub ping_target: String,
     pub start_with_windows: bool,
     pub start_minimized_to_tray: bool,
     pub minimize_to_tray_on_close: bool,
-    pub retention_days: u32, // 7..=1825
+    pub retention_days: u32, // 7..=3650
     pub preferred_adapter_luid: Option<u64>,
     pub default_export_dir: String,
     pub widget: WidgetSettings,
@@ -203,9 +203,9 @@ impl AppSettings {
                 "ping_interval_secs must be between 5 and 300 seconds".into(),
             ));
         }
-        if !(0.30..=1.0).contains(&self.widget.opacity) {
+        if !(0.35..=1.0).contains(&self.widget.opacity) {
             return Err(NetPulseError::Validation(
-                "widget.opacity must be between 0.30 and 1.00".into(),
+                "widget.opacity must be between 0.35 and 1.00".into(),
             ));
         }
         if !(7..=3650).contains(&self.retention_days) {
@@ -237,9 +237,33 @@ impl AppSettings {
             return Ok(defaults);
         }
         let raw = fs::read_to_string(path)?;
-        let parsed: Self = serde_json::from_str(&raw)?;
-        parsed.validate()?;
-        Ok(parsed)
+        let loaded = match serde_json::from_str::<Self>(&raw) {
+            Ok(parsed) => match parsed.validate() {
+                Ok(()) => Ok(parsed),
+                Err(e) => Err(e.to_string()),
+            },
+            Err(e) => Err(e.to_string()),
+        };
+        match loaded {
+            Ok(parsed) => Ok(parsed),
+            Err(e) => {
+                // Never brick startup on a corrupt or outdated settings file: keep the
+                // damaged file for inspection and fall back to validated defaults.
+                let stamp = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                let backup = path.with_extension(format!("json.corrupt-{stamp}"));
+                let _ = fs::rename(path, &backup);
+                tracing::warn!(
+                    "Settings file was invalid ({e}); backed up to {} and restored defaults",
+                    backup.display()
+                );
+                let defaults = Self::default();
+                defaults.save_to_path(path)?;
+                Ok(defaults)
+            }
+        }
     }
 
     pub fn save_to_path(&self, path: &Path) -> Result<()> {
