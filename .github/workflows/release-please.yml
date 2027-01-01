@@ -63,3 +63,19 @@ jobs:
           git push origin "HEAD:$BRANCH"
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+
+  dispatch-release-build:
+    name: Dispatch Windows CI for release tag
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true' && needs.release-please.outputs.tag_name != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Trigger NetPulse Windows CI on new release tag
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: gh workflow run windows-ci.yml --repo "${{ github.repository }}" --ref "$TAG"
