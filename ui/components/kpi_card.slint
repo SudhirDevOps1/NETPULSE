@@ -1,121 +1,164 @@
 import { Palette } from "../theme.slint";
+import { Icon } from "icons.slint";
 
-// Premium KPI stat card: icon tile + title, live value, real trend badge,
-// and a sparkline drawn from actual recorded measurements.
+// Premium KPI stat card matching docs/screenshots/dashboard.png:
+// tinted rounded card, colored icon tile, title/value/unit, honest trend delta
+// and a smooth glowing sparkline with area fill drawn from real measurements.
 export component KpiCard inherits Rectangle {
     in property <string> title;
     in property <string> value;
     in property <string> unit;
-    in property <string> icon: "↓";
+    in property <string> icon_kind: "download";
     in property <string> delta_text: "";
     in property <bool> delta_up: true;
     in property <bool> delta_good: true;
     in property <bool> show_delta: true;
     in property <string> spark_path: "";
+    in property <string> fill_path: "";
     in property <color> accent: Palette.accent_blue;
-    in property <color> tile_bg: #14335f;
+    in property <brush> tile_bg: #0e2a56;
+    in property <brush> card_bg: Palette.bg_card;
+    in property <color> card_border: Palette.border_subtle;
+    in property <color> title_color: Palette.text_secondary;
 
-    background: Palette.bg_card;
-    border-radius: 14px;
+    background: root.card_bg;
+    border-radius: 16px;
     border-width: 1px;
-    border-color: Palette.border_subtle;
-    drop-shadow-blur: 12px;
-    drop-shadow-color: #00000033;
-    min-height: 128px;
+    border-color: root.card_border;
+    clip: true;
+    min-height: 150px;
 
     VerticalLayout {
-        padding: 16px;
-        spacing: 6px;
+        spacing: 0px;
 
         HorizontalLayout {
-            spacing: 10px;
-            alignment: start;
+            padding-left: 22px;
+            padding-right: 20px;
+            padding-top: 20px;
+            cross-axis-alignment: center;
+            spacing: 16px;
 
             Rectangle {
-                width: 42px;
-                height: 42px;
-                border-radius: 10px;
+                width: 62px;
+                height: 62px;
+                border-radius: 16px;
                 background: root.tile_bg;
 
-                Text {
-                    width: 100%;
-                    height: 100%;
-                    text: root.icon;
+                Icon {
+                    kind: root.icon_kind;
                     color: root.accent;
-                    font-size: 20px;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                    size: 34px;
+                    weight: 2.6px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
                 }
             }
 
             VerticalLayout {
-                padding-top: 1px;
-                spacing: 0px;
+                spacing: 3px;
+                padding-top: 3px;
 
                 Text {
                     text: root.title;
-                    color: Palette.text_secondary;
-                    font-size: 13px;
-                    font-weight: 600;
+                    color: root.title_color;
+                    font-size: 14px;
+                    font-weight: 500;
+                    letter-spacing: 0.1px;
+                    overflow: elide;
                 }
 
                 HorizontalLayout {
-                    spacing: 6px;
+                    spacing: 7px;
                     alignment: start;
 
                     Text {
                         text: root.value;
                         color: Palette.text_primary;
-                        font-size: 26px;
+                        font-size: 29px;
                         font-weight: 800;
+                        letter-spacing: -0.4px;
                     }
 
                     Text {
                         text: root.unit;
-                        color: root.accent;
-                        font-size: 13px;
-                        font-weight: 600;
+                        color: Palette.text_primary;
+                        font-size: 16px;
+                        font-weight: 700;
                         vertical-alignment: bottom;
                     }
                 }
             }
 
-            Rectangle {
-                horizontal-stretch: 1;
-            }
+            Rectangle { horizontal-stretch: 1; }
 
-            if root.show_delta && root.delta_text != "" : Rectangle {
-                y: 2px;
-                width: 70px;
-                height: 24px;
-                border-radius: 12px;
-                background: root.delta_good ? #0e3a2f66 : #3a161666;
+            if root.show_delta && root.delta_text != "" : HorizontalLayout {
+                spacing: 3px;
+                alignment: start;
+                cross-axis-alignment: center;
+
+                Icon {
+                    kind: root.delta_up ? "arrow-up" : "arrow-down";
+                    color: root.delta_good ? (Palette.dark ? #39ffce : #079a6c) : Palette.accent_red;
+                    size: 11px;
+                    weight: 2.8px;
+                }
 
                 Text {
-                    width: 100%;
-                    height: 100%;
-                    text: (root.delta_up ? "▲ " : "▼ ") + root.delta_text;
-                    color: root.delta_good ? Palette.accent_emerald : Palette.accent_red;
-                    font-size: 11px;
+                    text: root.delta_text;
+                    color: root.delta_good ? (Palette.dark ? #39ffce : #079a6c) : Palette.accent_red;
+                    font-size: 13px;
                     font-weight: 700;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
                 }
             }
         }
 
+        Rectangle { height: 8px; }
+
         Rectangle {
             vertical-stretch: 1;
+            min-height: 46px;
             clip: true;
 
             Path {
-                width: 100%;
+                x: 14px;
+                y: 0px;
+                width: parent.width - 28px;
                 height: 100%;
-                viewbox-width: 150;
-                viewbox-height: 34;
+                viewbox-width: 320;
+                viewbox-height: 60;
+                fit: ImageFit.fill;
+                fill: root.accent;
+                opacity: 0.20;
+                commands: root.fill_path;
+            }
+            // Soft glow under the line (wide translucent stroke instead of a filter).
+            Path {
+                x: 14px;
+                y: 0px;
+                width: parent.width - 28px;
+                height: 100%;
+                viewbox-width: 320;
+                viewbox-height: 60;
+                fit: ImageFit.fill;
                 stroke: root.accent;
-                stroke-width: 2px;
+                stroke-width: 6px;
+                opacity: 0.22;
+                stroke-line-cap: round;
+                stroke-line-join: round;
+                commands: root.spark_path;
+            }
+            Path {
+                x: 14px;
+                y: 0px;
+                width: parent.width - 28px;
+                height: 100%;
+                viewbox-width: 320;
+                viewbox-height: 60;
+                fit: ImageFit.fill;
+                stroke: root.accent;
+                stroke-width: 2.4px;
+                stroke-line-cap: round;
+                stroke-line-join: round;
                 commands: root.spark_path;
             }
         }

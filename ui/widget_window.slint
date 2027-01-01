@@ -1,8 +1,8 @@
 import { Palette } from "theme.slint";
+import { Icon } from "components/icons.slint";
 
 export component WidgetWindow inherits Window {
     title: "NetPulse Widget";
-    always-on-top: true;
     no-frame: true;
     background: transparent;
     preferred-width: 264px;
@@ -17,6 +17,8 @@ export component WidgetWindow inherits Window {
     in property <bool> compact_mode: true;
     in property <float> opacity_level: 0.92;
     in property <bool> locked: false;
+    in property <bool> always_on_top: true;
+    always-on-top: root.always_on_top;
 
     callback open_dashboard();
 
@@ -24,9 +26,13 @@ export component WidgetWindow inherits Window {
         width: 100%;
         height: 100%;
         border-radius: 14px;
-        background: #0b1228;
+        background: Palette.dark
+            ? @linear-gradient(160deg, #0c1330 0%, #080d22 100%)
+            : Palette.bg_card;
         border-width: 1px;
-        border-color: root.connected ? Palette.border_glow : Palette.accent_red;
+        border-color: root.connected
+            ? (Palette.dark ? #1f4a7a : Palette.border_glow)
+            : Palette.accent_red;
         opacity: root.opacity_level;
 
         TouchArea {
@@ -35,36 +41,74 @@ export component WidgetWindow inherits Window {
 
         if root.compact_mode : VerticalLayout {
             padding: 10px;
-            spacing: 4px;
+            spacing: 6px;
 
             HorizontalLayout {
                 alignment: space-between;
-                Text {
-                    text: "↓ " + root.download_text;
-                    color: Palette.accent_blue;
-                    font-size: 14px;
-                    font-weight: 700;
+                cross-axis-alignment: center;
+
+                HorizontalLayout {
+                    spacing: 5px;
+                    cross-axis-alignment: center;
+                    Icon {
+                        kind: "download";
+                        color: Palette.accent_blue;
+                        size: 13px;
+                        weight: 2.4px;
+                    }
+                    Text {
+                        text: root.download_text;
+                        color: Palette.accent_blue;
+                        font-size: 14px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
                 }
-                Text {
-                    text: "↑ " + root.upload_text;
-                    color: Palette.accent_purple;
-                    font-size: 14px;
-                    font-weight: 700;
+                HorizontalLayout {
+                    spacing: 5px;
+                    cross-axis-alignment: center;
+                    Icon {
+                        kind: "upload";
+                        color: Palette.accent_purple;
+                        size: 13px;
+                        weight: 2.4px;
+                    }
+                    Text {
+                        text: root.upload_text;
+                        color: Palette.accent_purple;
+                        font-size: 14px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
                 }
             }
 
             HorizontalLayout {
                 alignment: space-between;
-                Text {
-                    text: (root.connected ? "● " : "○ ") + root.latency_text;
-                    color: root.connected ? Palette.accent_emerald : Palette.accent_red;
-                    font-size: 11px;
-                    font-weight: 600;
+                cross-axis-alignment: center;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    cross-axis-alignment: center;
+                    Rectangle {
+                        width: 7px;
+                        height: 7px;
+                        border-radius: 4px;
+                        background: root.connected ? Palette.accent_emerald : Palette.accent_red;
+                    }
+                    Text {
+                        text: root.latency_text;
+                        color: root.connected ? Palette.accent_emerald : Palette.accent_red;
+                        font-size: 11px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
                 }
                 Text {
                     text: "Today: " + root.today_total_text;
                     color: Palette.text_secondary;
                     font-size: 11px;
+                    vertical-alignment: center;
                 }
             }
         }
@@ -75,17 +119,31 @@ export component WidgetWindow inherits Window {
 
             HorizontalLayout {
                 alignment: space-between;
-                Text {
-                    text: "NetPulse Live";
-                    color: Palette.text_primary;
-                    font-size: 13px;
-                    font-weight: 700;
+                cross-axis-alignment: center;
+
+                HorizontalLayout {
+                    spacing: 7px;
+                    cross-axis-alignment: center;
+                    Rectangle {
+                        width: 8px;
+                        height: 8px;
+                        border-radius: 4px;
+                        background: root.connected ? Palette.accent_emerald : Palette.accent_red;
+                    }
+                    Text {
+                        text: "NetPulse Live";
+                        color: Palette.text_primary;
+                        font-size: 13px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
                 }
                 Text {
                     text: root.connected ? "Online" : "Offline";
                     color: root.connected ? Palette.accent_emerald : Palette.accent_red;
                     font-size: 12px;
                     font-weight: 700;
+                    vertical-alignment: center;
                 }
             }
 
