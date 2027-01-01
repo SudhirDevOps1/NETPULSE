@@ -197,7 +197,7 @@ unsafe fn create_rgba_icon(
 ) -> Option<windows::Win32::UI::WindowsAndMessaging::HICON> {
     use windows::Win32::Graphics::Gdi::{
         CreateBitmap, CreateDIBSection, DeleteObject, GetDC, ReleaseDC, BITMAPINFO,
-        BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
+        BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HGDIOBJ,
     };
     use windows::Win32::UI::WindowsAndMessaging::{CreateIconIndirect, ICONINFO};
 
@@ -213,25 +213,34 @@ unsafe fn create_rgba_icon(
             biHeight: -(height as i32), // top-down DIB
             biPlanes: 1,
             biBitCount: 32,
-            biCompression: BI_RGB,
+            biCompression: BI_RGB.0,
             ..Default::default()
         },
         ..Default::default()
     };
 
-    let hdc = GetDC(None);
+    // windows 0.58 generic handle params take concrete (default/null) handles.
+    let null_hwnd = windows::Win32::Foundation::HWND::default();
+    let hdc = GetDC(null_hwnd);
     let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
-    let color_bitmap = match CreateDIBSection(Some(hdc), &bi, DIB_RGB_COLORS, &mut bits, None, 0) {
+    let color_bitmap = match CreateDIBSection(
+        hdc,
+        &bi,
+        DIB_RGB_COLORS,
+        &mut bits,
+        windows::Win32::Foundation::HANDLE::default(),
+        0,
+    ) {
         Ok(bmp) => bmp,
         Err(_) => {
-            ReleaseDC(None, hdc);
+            ReleaseDC(null_hwnd, hdc);
             return None;
         }
     };
-    ReleaseDC(None, hdc);
+    ReleaseDC(null_hwnd, hdc);
 
     if bits.is_null() {
-        let _ = DeleteObject(color_bitmap.into());
+        let _ = DeleteObject(HGDIOBJ(color_bitmap.0));
         return None;
     }
 
@@ -256,8 +265,8 @@ unsafe fn create_rgba_icon(
 
     let icon = CreateIconIndirect(&icon_info).ok();
     // CreateIconIndirect copies the bitmaps, so the GDI objects can be released.
-    let _ = DeleteObject(color_bitmap.into());
-    let _ = DeleteObject(mask_bitmap.into());
+    let _ = DeleteObject(HGDIOBJ(color_bitmap.0));
+    let _ = DeleteObject(HGDIOBJ(mask_bitmap.0));
     icon
 }
 

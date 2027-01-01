@@ -207,10 +207,8 @@ fn begin_install_flow(
     if let Some(w) = main_weak.upgrade() {
         let _ = w.hide();
     }
-    if let Some(tw) = tray_weak {
-        if let Some(t) = tw.upgrade() {
-            let _ = t.hide();
-        }
+    if let Some(t) = tray_weak.as_ref().and_then(|tw| tw.upgrade()) {
+        let _ = t.hide();
     }
     let _ = slint::quit_event_loop();
 }
@@ -1675,10 +1673,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Some(mw) = mw_weak.upgrade() {
                 mw.set_widget_enabled(now_visible);
             }
-            if let Some(tw) = tray_w.as_ref() {
-                if let Some(t) = tw.upgrade() {
-                    t.set_widget_visible(now_visible);
-                }
+            if let Some(t) = tray_w.as_ref().and_then(|tw| tw.upgrade()) {
+                t.set_widget_visible(now_visible);
             }
             if let Ok(mut cfg) = settings_c.write() {
                 cfg.widget.enabled = now_visible;
