@@ -160,7 +160,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         widget_window.set_compact_mode(cfg.widget.mode == WidgetMode::Compact);
         widget_window.set_opacity_level(cfg.widget.opacity.clamp(0.35, 1.0));
         widget_window.set_locked(cfg.widget.locked);
-        widget_window.set_always_on_top(cfg.widget.always_on_top);
+        widget_window.set_keep_on_top(cfg.widget.always_on_top);
         if cfg.widget.enabled {
             let _ = widget_window.show();
             schedule_widget_styles(
@@ -1234,7 +1234,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ww.set_compact_mode(compact);
                     ww.set_opacity_level(opacity);
                     ww.set_locked(locked);
-                    ww.set_always_on_top(top);
+                    ww.set_keep_on_top(top);
                     if enabled {
                         let _ = ww.show();
                         schedule_widget_styles(top, opacity, click_through);

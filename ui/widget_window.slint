@@ -17,8 +17,8 @@ export component WidgetWindow inherits Window {
     in property <bool> compact_mode: true;
     in property <float> opacity_level: 0.92;
     in property <bool> locked: false;
-    in property <bool> always_on_top: true;
-    always-on-top: root.always_on_top;
+    in property <bool> keep_on_top: true;
+    always-on-top: root.keep_on_top;
 
     callback open_dashboard();
 
