@@ -1,78 +1,165 @@
-<p align="center">
+<div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner.svg">
-    <img src=".github/assets/banner.svg" alt="NetPulse — Monitor. Analyze. Understand." width="720">
+    <img src=".github/assets/banner.svg" alt="NetPulse — Monitor. Analyze. Understand." width="100%">
   </picture>
+
+  <br/>
+
+  <h3>Native Windows 10/11 Network Speed Monitor, Analytics Dashboard &amp; Floating Widget</h3>
+  <p>Built with <b>Rust</b>, <b>Slint</b>, <b>Windows IP Helper APIs</b>, and <b>local SQLite (WAL)</b> — zero telemetry, zero admin rights.</p>
+
+  <p>
+    <a href="https://github.com/SudhirDevOps1/NETPULSE/releases/latest"><img src="https://img.shields.io/github/v/release/SudhirDevOps1/NETPULSE?style=for-the-badge&color=3b82f6" alt="Latest Release"></a>
+    <a href="https://github.com/SudhirDevOps1/NETPULSE/actions/workflows/windows-ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/SudhirDevOps1/NETPULSE/windows-ci.yml?branch=main&style=for-the-badge&label=Windows%20CI" alt="Windows CI"></a>
+    <a href="https://github.com/SudhirDevOps1/NETPULSE/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/SudhirDevOps1/NETPULSE/codeql.yml?branch=main&style=for-the-badge&label=CodeQL" alt="CodeQL"></a>
+    <a href="https://github.com/SudhirDevOps1/NETPULSE/actions/workflows/security.yml"><img src="https://img.shields.io/github/actions/workflow/status/SudhirDevOps1/NETPULSE/security.yml?branch=main&style=for-the-badge&label=Security" alt="Security"></a>
+    <a href="https://github.com/SudhirDevOps1/NETPULSE/releases"><img src="https://img.shields.io/github/downloads/SudhirDevOps1/NETPULSE/total?style=for-the-badge&color=10b981" alt="Downloads"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/SudhirDevOps1/NETPULSE?style=for-the-badge&color=a855f7" alt="License"></a>
+  </p>
+
+  <p>
+    <a href="https://sudhirdevops1.github.io/NETPULSE/"><b>🌐 Live Showcase</b></a> •
+    <a href="#-quick-install"><b>⬇️ Download</b></a> •
+    <a href="#-features"><b>✨ Features</b></a> •
+    <a href="#-self-updater--privacy"><b>🔄 Updater</b></a> •
+    <a href="#-build-from-source"><b>🛠️ Build</b></a> •
+    <a href="#-documentation"><b>📚 Docs</b></a>
+  </p>
+</div>
+
+---
+
+## 🖥️ Showcase
+
+<p align="center">
+  <img src="docs/screenshots/dashboard.png" alt="NetPulse Live Dashboard — Neon Dark Theme" width="100%">
 </p>
 
-[![Release](https://img.shields.io/github/v/release/SudhirDevOps1/NETPULSE?style=flat-square)](https://github.com/SudhirDevOps1/NETPULSE/releases/latest)
-[![CI](https://github.com/SudhirDevOps1/NETPULSE/actions/workflows/windows-ci.yml/badge.svg?branch=main)](https://github.com/SudhirDevOps1/NETPULSE/actions)
-[![Release Please](https://github.com/SudhirDevOps1/NETPULSE/actions/workflows/release-please.yml/badge.svg)](https://github.com/SudhirDevOps1/NETPULSE/actions/workflows/release-please.yml)
-[![CodeQL](https://github.com/SudhirDevOps1/NETPULSE/actions/workflows/codeql.yml/badge.svg)](https://github.com/SudhirDevOps1/NETPULSE/actions/workflows/codeql.yml)
-[![Security](https://github.com/SudhirDevOps1/NETPULSE/actions/workflows/security.yml/badge.svg)](https://github.com/SudhirDevOps1/NETPULSE/actions/workflows/security.yml)
-[![License](https://img.shields.io/github/license/SudhirDevOps1/NETPULSE?style=flat-square)](LICENSE)
-[![Downloads](https://img.shields.io/github/downloads/SudhirDevOps1/NETPULSE/total?style=flat-square)](https://github.com/SudhirDevOps1/NETPULSE/releases)
-[![Last Commit](https://img.shields.io/github/last-commit/SudhirDevOps1/NETPULSE?style=flat-square)](https://github.com/SudhirDevOps1/NETPULSE/commits/main)
+> Explore the full interactive product showcase on **[GitHub Pages →](https://sudhirdevops1.github.io/NETPULSE/)**
 
-# NetPulse — Monitor. Analyze. Understand.
+---
 
-**NetPulse** is a native Windows 10/11 desktop internet speed and network monitoring application built with **Rust**, **Slint**, **Windows IP Helper APIs (`windows` crate)**, and **local SQLite**.
+## ✨ Features
 
-![NetPulse Dashboard](docs/screenshots/dashboard.png)
+| Feature | What it delivers |
+| :--- | :--- |
+| **📡 Real Windows Monitoring** | Reads 64-bit `MIB_IF_ROW2` counters via `GetIfTable2` and IP/gateway info via `GetAdaptersAddresses`. Handles counter resets, adapter switching, and sleep/resume with **zero fake spikes**. |
+| **🌐 Connectivity Separation** | Separates local adapter RX/TX throughput from real internet reachability verified via native `IcmpSendEcho` (with TCP-443 fallback). |
+| **🎨 Neon Dashboard UI** | 4 live KPI cards with sparklines & trend deltas, real-time graph (`1m / 5m / 1h / 1d / 1w`), Wi-Fi card, usage donut, Statistics, History, Network, Tools, Diagnostics, Manual Speed Test, Reports, Settings & About. Dark navy ⇄ Light theme toggle. |
+| **📶 Native Wi-Fi Enrichment** | Real SSID, band (`2.4 / 5 / 6 GHz`), and signal strength from Windows WLAN API (`wlanapi`), plus single-request on-demand ISP/public-IP lookup (`ipinfo.io`, never polled). |
+| **🪟 Floating Desktop Widget** | Always-on-top secondary window sharing the single monitor engine. **Drag anywhere** (`WindowMoveArea`), position persisted & clamped across monitors, opacity (`WS_EX_LAYERED`), position lock, click-through (`WS_EX_TRANSPARENT`), double-click to restore. |
+| **🧭 System Tray & `--minimized`** | Native notification-area icon (`ui/tray.slint`) with Open Dashboard, Show/Hide Widget, Check/Install Updates & Exit. Closing hides to tray; Exit drains SQLite gracefully. |
+| **🔄 One-Click Self-Updater** | Strictly **user-gated** GitHub Releases updater: Check → URL pin verification → streamed `.part` download → `> 1 MiB` + `MZ` PE check → atomic rename → detached `/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS`. |
+| **📊 Local SQLite Analytics (WAL)** | Batched writes (5s or 32 samples) with indexed queries for Today, Yesterday, 7d, 30d, Month, Year & Custom Ranges, plus CSV/JSON export & online backups. |
+| **🧪 Diagnostics & Speed Test** | Real ICMP ping with packet loss & RFC-3550 jitter, DNS timing, connectivity audit, and manual HTTPS speed tests (never run in the background). |
+| **🛡️ Privacy-First & No Admin** | `asInvoker` manifest, data stored locally in `%LOCALAPPDATA%\NetPulse`, optional per-user `HKCU\...\Run!NetPulse` auto-start (`"<exe>" --minimized`). |
 
-## Key Features
+---
 
-- **Real Windows Network Monitoring**: Reads 64-bit `MIB_IF_ROW2` byte counters via `GetIfTable2` and IP/gateway metadata via `GetAdaptersAddresses`. Handles counter resets, adapter switching, and sleep/resume without fake spikes.
-- **Interface Throughput vs. Internet Connectivity**: Separates local adapter RX/TX byte counters from external internet reachability verified via native `IcmpSendEcho` (with TCP-443 fallback).
-- **Premium Neon Dashboard UI**: Dashboard (4 live KPI cards with real sparklines & trend deltas, real-time graph with 1m/5m/1h/1d/1w range chips and true Mbps axis labels, Wi-Fi connection card with SSID/band/signal strength, donut usage overview, period-backed statistics card, Quick Tools), Statistics, History, Network, Tools hub, Diagnostics, Manual Speed Test, Desktop Widget Controls, Reports, Settings, and About pages. Dark navy ⇄ light theme toggle, both persisted.
-- **Native Wi-Fi Enrichment**: Real SSID, band (2.4/5/6 GHz) and signal strength from the Windows WLAN API (`wlanapi`), plus cached on-demand ISP/public-IP lookup via ipinfo.io (single request, never polled).
-- **Floating Always-On-Top Desktop Widget**: Lightweight secondary Slint window sharing the single background monitoring engine. **Drag it anywhere** (native threshold-based `WindowMoveArea`, position persisted and clamped to the virtual desktop), with compact/expanded modes, configurable opacity (`WS_EX_LAYERED`), position lock, click-through (`WS_EX_TRANSPARENT`), and multi-monitor coordinate clamping. Double-click restores the dashboard.
-- **System Tray Icon & Menu**: A native notification-area icon (Slint `SystemTrayIcon`) with Open Dashboard, Show/Hide Widget, Check for Updates, Install Update, and Exit. Closing the window hides it to the tray instead of quitting; the tray Exit performs the full graceful shutdown (monitor stop + SQLite drain).
-- **One-Click, User-Gated Self-Updater**: Checks the official GitHub Releases API **only when you click “Check for Updates”** (12s timeout, no telemetry), compares SemVer tags, and offers a non-intrusive **“Update Available (vX.Y.Z)”** badge plus Settings/About update cards. Download is a separate explicit click: the asset is strictly pinned to `https://github.com/SudhirDevOps1/NETPULSE/releases/download/` `*Setup*.exe`, streamed to `%TEMP%\NetPulse-Setup-Update.exe.part` with a live progress bar, validated (`> 1 MiB` + `MZ` PE header), atomically renamed, and only then launched with `/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS`. Nothing is ever downloaded or installed automatically.
-- **Local Historical Analytics (SQLite WAL)**: Batched writes (flushed every 5s or 32 samples) with indexed queries for Today, Yesterday, Last 7 Days, Last 30 Days, Current/Previous Month, Current/Previous Year, and Custom Date Ranges.
-- **Diagnostics & Manual Speed Test**: Real ICMP ping with packet loss & RFC-3550 jitter, DNS lookup timing, full connectivity audit, and on-demand HTTPS speed tests (never run in the background).
-- **Privacy-First & No Admin Required**: Uses an `asInvoker` Windows manifest, stores all data locally in `%LOCALAPPDATA%\NetPulse`, and manages the single `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` value `NetPulse` (`"<exe>" --minimized`) for optional auto-start — created/verified/deleted cleanly with no administrator rights. `--minimized` starts tray/widget-only.
+## ⬇️ Quick Install
 
-## Build & Installation (Windows 10/11 x64)
+> **System Requirements:** Windows 10 / 11 (x64) · No administrator privileges required.
+
+### Option 1: Installer (Recommended)
+1. Download **`NetPulse-Setup-<version>-x64.exe`** from **[Latest Release](https://github.com/SudhirDevOps1/NETPULSE/releases/latest)**.
+2. Run it — installs per-user into `%LOCALAPPDATA%\Programs\NetPulse` (no UAC prompt).
+3. Optional desktop shortcut and auto-start are **unchecked by default**.
+
+### Option 2: Portable Executable
+- Download **`NetPulse-Portable-<version>-x64.exe`** from the same release page and run it anywhere — no installation required.
+
+### Option 3: Latest CI Artifact
+- Grab `netpulse-windows-x64-setup` from **Actions → NetPulse Windows CI → latest `main` run**.
+
+---
+
+## 🔄 Self-Updater & Privacy
+
+NetPulse **never** phones home, **never** sends telemetry, and **never** downloads or installs updates automatically.
+
+```
+[Click: Check for Updates]
+        │
+        ▼
+  GET api.github.com/repos/SudhirDevOps1/NETPULSE/releases/latest  (12s timeout)
+        │
+        ▼
+  Strict SemVer compare + URL pin check
+  (https://github.com/SudhirDevOps1/NETPULSE/releases/download/<tag>/*Setup*.exe)
+        │
+        ▼
+[Click: Download Update]  →  streams to %TEMP%\NetPulse-Setup-Update.exe.part (max 256 MiB)
+        │
+        ▼
+  Validate (> 1 MiB + MZ PE header)  →  atomic rename
+        │
+        ▼
+[Click: Install & Restart]  →  flush SQLite  →  detached /SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS
+```
+
+| Outbound Request | Trigger | Purpose |
+| :--- | :--- | :--- |
+| Ping target (default `1.1.1.1`) | Background | ICMP/TCP internet reachability |
+| Cloudflare speed test | Manual click only | HTTPS download/upload test |
+| `ipinfo.io` | On-demand (cached) | ISP & public IP card |
+| `api.github.com` / `github.com` | Manual click only | Self-updater release check & download |
+
+---
+
+## 🛠️ Build from Source
 
 ### Prerequisites
-- Rust `1.80+` (`rustup` with `x86_64-pc-windows-msvc` toolchain)
-- Visual Studio Build Tools (C++ workload for MSVC linker)
+- Rust `1.80+` (`x86_64-pc-windows-msvc`)
+- Visual Studio Build Tools (C++ workload)
+- *(Optional)* Inno Setup 6 for `Setup.exe`
 
-### Install setup.exe (recommended)
-1. Grab **`NetPulse-Setup-<version>-x64.exe`** from [Releases](https://github.com/SudhirDevOps1/NETPULSE/releases/latest), or download the `netpulse-windows-x64-setup` artifact from **Actions → NetPulse Windows CI → test-and-build**. A portable **`NetPulse-Portable-<version>-x64.exe`** is also published on every version tag.
-2. Run the installer — it installs per-user into `%LOCALAPPDATA%\Programs\NetPulse` (no admin/UAC). Optionally enable the desktop shortcut and the auto-start task; both are unchecked by default.
-3. Future updates arrive through the in-app updater (Settings → Updates or the top-bar badge): **Check → Download → Install**, all explicit. The silent installer closes running NetPulse processes (`CloseApplications=force` + taskkill hooks) and relaunches the app.
-
-> The installer script lives at [`installer/netpulse.iss`](installer/netpulse.iss) (Inno Setup 6). The old root-level `installer.iss` was relocated there.
-
-### Build & Run from source
 ```powershell
-git clone <your-repo-url>
-cd netpulse
+git clone https://github.com/SudhirDevOps1/NETPULSE.git
+cd NETPULSE
+
+# Verify & run
 cargo test --all-targets
 cargo build --release
 .\target\release\netpulse.exe
-```
 
-### Build setup.exe locally
-```powershell
-cargo build --release
-# Install Inno Setup 6, then (paths in the script are relative to installer\):
+# Package installer (outputs dist\NetPulse-Setup-<version>-x64.exe)
 & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\netpulse.iss
-# outputs dist\NetPulse-Setup-<version>-x64.exe
 ```
 
-### Continuous Integration
-GitHub Actions workflow (`.github/workflows/windows-ci.yml`) runs on pushes to `main`/`develop`, version tags (`v*`), and pull requests targeting `main`: `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --all-targets`, a release build of `netpulse.exe`, and Inno Setup packaging via `installer/netpulse.iss`. The portable exe and setup exe are uploaded as workflow artifacts; on `v*` tags both `NetPulse-Setup-<version>-x64.exe` and a versioned `NetPulse-Portable-<version>-x64.exe` are published to the GitHub Release (Release Please opens/updates the release PR and tag from `main`). CodeQL, security scans (gitleaks, Trivy, OSV), version checks, and PR-title convention checks run in companion workflows.
+---
 
-## Documentation
-- [Architecture & Design Decisions](docs/ARCHITECTURE.md)
-- [Performance & Profiling Report](docs/PERFORMANCE_REPORT.md)
-- [Testing & Verification Report](docs/TESTING_REPORT.md)
+## ⚙️ CI/CD & Quality Gates
 
-## Contributing & Community
+Every pull request and push to `main` is verified automatically:
 
-- Contributing guide: [CONTRIBUTING.md](CONTRIBUTING.md) — commit style in [COMMIT_CONVENTION.md](COMMIT_CONVENTION.md)
-- Security policy: [SECURITY.md](SECURITY.md) · Changelog: [CHANGELOG.md](CHANGELOG.md)
-- Releases are automated by **Release Please**; for every `v*` tag CI publishes both the Inno Setup installer and the portable `netpulse.exe` to [Releases](https://github.com/SudhirDevOps1/NETPULSE/releases). The in-app updater consumes exactly those release assets.
+| Workflow | Purpose |
+| :--- | :--- |
+| [`windows-ci.yml`](.github/workflows/windows-ci.yml) | `cargo fmt`, `clippy -D warnings`, `cargo test`, release build, Inno Setup & tag release upload |
+| [`codeql.yml`](.github/workflows/codeql.yml) | Static security analysis for **Rust** and **GitHub Actions** |
+| [`security.yml`](.github/workflows/security.yml) | Secrets scan (`gitleaks`), FS scan (`trivy`), dependency vulnerabilities (`OSV`) |
+| [`release-please.yml`](.github/workflows/release-please.yml) | Automated semantic versioning, changelog & GitHub Releases |
+| [`version-check.yml`](.github/workflows/version-check.yml) | Ensures `Cargo.toml` and `installer/netpulse.iss` versions stay in sync |
+| [`commit-convention.yml`](.github/workflows/commit-convention.yml) | Enforces conventional PR titles with emoji |
+| [`pages.yml`](.github/workflows/pages.yml) | Deploys the showcase website to GitHub Pages |
+
+---
+
+## 📚 Documentation
+
+| Document | Description |
+| :--- | :--- |
+| [🏗️ Architecture](docs/ARCHITECTURE.md) | Threading model, Windows APIs, SQLite WAL, tray, widget drag & updater design |
+| [⚡ Performance Report](docs/PERFORMANCE_REPORT.md) | Memory ring buffer, downsampling, batch writer & Windows profiling guide |
+| [🧪 Testing Report](docs/TESTING_REPORT.md) | Unit & integration test matrix, updater/tray/auto-start verification |
+| [📝 Changelog](CHANGELOG.md) | Release history maintained by Release Please |
+| [🤝 Contributing](CONTRIBUTING.md) | Setup, PR workflow & ground rules |
+| [🔤 Commit Convention](COMMIT_CONVENTION.md) | `<type>(<scope>): <emoji> <subject>` rules |
+| [🔒 Security Policy](SECURITY.md) | Supported versions, disclosure process & outbound network scope |
+| [📜 Code of Conduct](CODE_OF_CONDUCT.md) | Community standards |
+
+---
+
+<div align="center">
+  <sub>Made with ❤️ in Rust &amp; Slint by <a href="https://github.com/SudhirDevOps1">SudhirDevOps1</a> • <a href="LICENSE">MIT License</a></sub>
+</div>
