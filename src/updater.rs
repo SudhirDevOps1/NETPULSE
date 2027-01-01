@@ -66,8 +66,11 @@ impl SemVer {
             .strip_prefix('v')
             .or_else(|| trimmed.strip_prefix('V'))
             .unwrap_or(trimmed);
-        // Drop pre-release (`-rc.1`) and build metadata (`+sha`) before splitting.
-        let core = trimmed.split(['-', '+']).next().unwrap_or(trimmed);
+        // Drop pre-release (`-rc.1`) and build metadata (`+sha`) before parsing.
+        let core = match trimmed.find(|c| c == '-' || c == '+') {
+            Some(idx) => &trimmed[..idx],
+            None => trimmed,
+        };
         let mut parts = core.split('.');
         let major = parts.next()?.parse().ok()?;
         let minor = parts.next()?.parse().ok()?;
@@ -161,12 +164,10 @@ pub fn is_trusted_download_url(url: &str) -> bool {
     {
         return false;
     }
-    // Expected shape: `<tag>/<asset-name>.exe` (GitHub may add no extra segments).
+    // Expected shape: `<tag>/<asset-name>.exe` (GitHub adds no extra segments),
+    // with neither segment empty.
     let segments: Vec<&str> = tail.split('/').collect();
-    if segments.len() != 2 || segments.iter().any(|s| s.is_empty()) {
-        return false;
-    }
-    true
+    segments.len() == 2 && segments.iter().all(|s| !s.is_empty())
 }
 
 /// Selects the preferred `*Setup*.exe` asset from a release.
