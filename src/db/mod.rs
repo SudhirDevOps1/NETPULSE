@@ -120,8 +120,10 @@ impl Database {
         let src = self.connect()?;
         {
             let mut dst = Connection::open(&tmp)?;
-            let backup = Backup::new(&src, &mut dst)?;
-            backup.run_to_completion(100, std::time::Duration::from_millis(10), None)?;
+            {
+                let backup = Backup::new(&src, &mut dst)?;
+                backup.run_to_completion(100, std::time::Duration::from_millis(10), None)?;
+            }
             let integrity: String =
                 dst.query_row("PRAGMA integrity_check;", [], |row| row.get(0))?;
             if !integrity.eq_ignore_ascii_case("ok") {
