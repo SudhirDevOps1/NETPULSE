@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NetPulse — Monitor. Analyze. Understand.</title>
+  <meta name="description" content="Native Windows 10/11 internet speed and network monitor built with Rust, Slint, Windows IP Helper APIs, and local SQLite WAL. Privacy-first, zero admin, floating widget, tray & one-click updater." />
+  <meta property="og:title" content="NetPulse — Monitor. Analyze. Understand." />
+  <meta property="og:description" content="Native Windows network speed monitor, neon analytics dashboard, floating desktop widget, system tray & safe self-updater." />
+  <meta property="og:image" content="screenshots/dashboard.png" />
+  <link rel="icon" type="image/png" href="assets/netpulse.png" />
+  <style>
+    :root {
+      --bg: #060a18;
+      --bg-2: #0b122b;
+      --card: rgba(14, 22, 48, 0.72);
+      --card-border: rgba(74, 108, 196, 0.28);
+      --text: #eef3ff;
+      --muted: #8ea3d1;
+      --blue: #3b82f6;
+      --cyan: #22d3ee;
+      --purple: #a855f7;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --radius: 18px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: "Segoe UI", Inter, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      background:
+        radial-gradient(900px 520px at 14% -5%, rgba(59, 130, 246, 0.20), transparent 60%),
+        radial-gradient(800px 480px at 88% 8%, rgba(168, 85, 247, 0.18), transparent 60%),
+        radial-gradient(700px 420px at 50% 95%, rgba(16, 185, 129, 0.10), transparent 65%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    .container { width: min(1140px, 92%); margin: 0 auto; }
+
+    /* Nav */
+    header {
+      position: sticky; top: 0; z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(6, 10, 24, 0.76);
+      border-bottom: 1px solid rgba(74, 108, 196, 0.18);
+    }
+    .nav {
+      display: flex; align-items: center; justify-content: space-between;
+      height: 68px; gap: 16px;
+    }
+    .brand {
+      display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 1.15rem;
+    }
+    .brand img { width: 34px; height: 34px; border-radius: 9px; }
+    .nav-links { display: flex; gap: 22px; color: var(--muted); font-size: 0.94rem; font-weight: 500; }
+    .nav-links a:hover { color: var(--text); }
+    .nav-cta {
+      padding: 8px 16px; border-radius: 10px; font-weight: 600; font-size: 0.9rem;
+      background: linear-gradient(135deg, var(--blue), var(--purple));
+      box-shadow: 0 6px 20px rgba(59, 130, 246, 0.28);
+    }
+
+    /* Hero */
+    .hero { padding: 72px 0 44px; text-align: center; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px; font-size: 0.84rem; font-weight: 600;
+      color: #93c5fd; background: rgba(30, 58, 138, 0.32);
+      border: 1px solid rgba(59, 130, 246, 0.38); margin-bottom: 22px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); }
+    h1 {
+      font-size: clamp(2.4rem, 5.4vw, 4rem);
+      font-weight: 850; letter-spacing: -0.03em; line-height: 1.08;
+      margin-bottom: 18px;
+    }
+    .grad {
+      background: linear-gradient(90deg, var(--cyan), var(--blue), var(--purple));
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .subtitle {
+      max-width: 720px; margin: 0 auto 30px;
+      color: var(--muted); font-size: clamp(1rem, 2vw, 1.18rem);
+    }
+    .hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-bottom: 18px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 9px;
+      padding: 13px 24px; border-radius: 12px; font-weight: 700; font-size: 0.98rem;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .btn:hover { transform: translateY(-2px); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--blue), var(--purple));
+      box-shadow: 0 10px 30px rgba(59, 130, 246, 0.34);
+    }
+    .btn-ghost {
+      background: rgba(14, 22, 48, 0.8); border: 1px solid var(--card-border); color: var(--text);
+    }
+    .hero-meta { color: var(--muted); font-size: 0.86rem; }
+
+    /* Showcase Shot */
+    .showcase {
+      margin: 40px auto 72px;
+      padding: 10px;
+      border-radius: 22px;
+      background: linear-gradient(145deg, rgba(59, 130, 246, 0.35), rgba(168, 85, 247, 0.28), rgba(16, 185, 129, 0.18));
+      box-shadow: 0 32px 90px rgba(0, 0, 0, 0.55);
+    }
+    .showcase img { display: block; width: 100%; border-radius: 14px; }
+
+    /* Sections */
+    section { padding: 54px 0; }
+    .sec-head { text-align: center; margin-bottom: 38px; }
+    .sec-head h2 { font-size: clamp(1.7rem, 3vw, 2.3rem); font-weight: 800; letter-spacing: -0.02em; margin-bottom: 10px; }
+    .sec-head p { color: var(--muted); max-width: 640px; margin: 0 auto; }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      padding: 22px;
+      backdrop-filter: blur(8px);
+      transition: transform 0.18s ease, border-color 0.18s ease;
+    }
+    .card:hover { transform: translateY(-3px); border-color: rgba(96, 165, 250, 0.55); }
+    .icon {
+      width: 42px; height: 42px; border-radius: 12px;
+      display: grid; place-items: center; font-size: 1.25rem;
+      background: rgba(59, 130, 246, 0.16); border: 1px solid rgba(59, 130, 246, 0.3);
+      margin-bottom: 14px;
+    }
+    .card h3 { font-size: 1.06rem; margin-bottom: 8px; }
+    .card p { color: var(--muted); font-size: 0.93rem; }
+
+    /* Flow steps */
+    .step-num {
+      display: inline-block; font-size: 0.78rem; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px; margin-bottom: 10px;
+      color: #a5f3fc; background: rgba(34, 211, 238, 0.14); border: 1px solid rgba(34, 211, 238, 0.35);
+    }
+
+    /* Stack pills */
+    .stack { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 12px; }
+    .chip {
+      padding: 10px 18px; border-radius: 999px; font-weight: 600; font-size: 0.92rem;
+      background: var(--card); border: 1px solid var(--card-border); color: var(--text);
+    }
+
+    /* Docs grid */
+    .doc-link { display: block; color: inherit; }
+    .doc-link span { color: var(--cyan); font-size: 0.85rem; font-weight: 600; display: inline-block; margin-top: 10px; }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid rgba(74, 108, 196, 0.18);
+      padding: 34px 0; text-align: center; color: var(--muted); font-size: 0.9rem;
+    }
+    footer a { color: #93c5fd; }
+
+    @media (max-width: 900px) {
+      .grid-3 { grid-template-columns: repeat(2, 1fr); }
+      .grid-4 { grid-template-columns: repeat(2, 1fr); }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 560px) {
+      .grid-3, .grid-4 { grid-template-columns: 1fr; }
+      .hero { padding-top: 48px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a class="brand" href="#">
+        <img src="assets/netpulse.png" alt="NetPulse logo" />
+        <span>NetPulse</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#updater">Self-Updater</a>
+        <a href="#stack">Tech Stack</a>
+        <a href="#docs">Docs</a>
+      </nav>
+      <a class="nav-cta" id="nav-download" href="https://github.com/SudhirDevOps1/NETPULSE/releases/latest">Download</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="pill">
+        <span class="dot"></span>
+        <span id="version-label">Windows 10 / 11 x64 • Privacy-First • Zero Admin</span>
+      </div>
+      <h1>Monitor. Analyze.<br/><span class="grad">Understand.</span></h1>
+      <p class="subtitle">
+        A blazing-fast native Windows network speed monitor built with <b>Rust</b>, <b>Slint</b>,
+        <b>Windows IP Helper APIs</b>, and <b>local SQLite (WAL)</b>.
+        Real throughput, floating draggable widget, system tray, and one-click safe updates.
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" id="btn-setup" href="https://github.com/SudhirDevOps1/NETPULSE/releases/latest">⬇️ Download Setup.exe</a>
+        <a class="btn btn-ghost" href="https://github.com/SudhirDevOps1/NETPULSE/releases">📦 Portable Build</a>
+        <a class="btn btn-ghost" href="https://github.com/SudhirDevOps1/NETPULSE">⭐ View on GitHub</a>
+      </div>
+      <div class="hero-meta">MIT Licensed • Open Source • No telemetry • No background speed tests</div>
+
+      <div class="showcase">
+        <img src="screenshots/dashboard.png" alt="NetPulse Dashboard Screenshot" />
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="sec-head">
+        <h2>Everything you need to understand your network</h2>
+        <p>Built on real Windows APIs — no fake spikes, no Electron bloat, no administrator rights required.</p>
+      </div>
+      <div class="grid-3">
+        <div class="card">
+          <div class="icon">📡</div>
+          <h3>Real Windows Throughput</h3>
+          <p>Reads 64-bit <code>MIB_IF_ROW2</code> counters via <code>GetIfTable2</code> and handles resets, adapter switching, and sleep/resume cleanly.</p>
+        </div>
+        <div class="card">
+          <div class="icon">🎨</div>
+          <h3>Neon Dashboard UI</h3>
+          <p>4 live KPI cards with sparklines, <code>1m–1w</code> real-time chart, Wi-Fi card, donut usage breakdown, History, Reports & dark/light themes.</p>
+        </div>
+        <div class="card">
+          <div class="icon">🪟</div>
+          <h3>Draggable Floating Widget</h3>
+          <p>Always-on-top compact/expanded widget with native <code>WindowMoveArea</code> dragging, opacity, click-through, lock & multi-monitor clamping.</p>
+        </div>
+        <div class="card">
+          <div class="icon">🧭</div>
+          <h3>System Tray &amp; <code>--minimized</code></h3>
+          <p>Native notification-area icon with Open, Widget toggle, Update check, and graceful Exit. Close button hides to tray instead of killing recording.</p>
+        </div>
+        <div class="card">
+          <div class="icon">📊</div>
+          <h3>SQLite WAL Analytics</h3>
+          <p>Batched writes every 5 s or 32 samples with indexed daily rollups, custom date ranges, CSV/JSON exports, and online backups.</p>
+        </div>
+        <div class="card">
+          <div class="icon">🧪</div>
+          <h3>Diagnostics &amp; Speed Test</h3>
+          <p>Real ICMP ping with packet loss &amp; RFC-3550 jitter, DNS timing, connectivity audit, and on-demand HTTPS speed tests.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="updater">
+      <div class="sec-head">
+        <h2>User-Gated, Verified Self-Updater</h2>
+        <p>Nothing downloads or installs automatically. Every step requires your explicit click and strict cryptographic/URL verification.</p>
+      </div>
+      <div class="grid-4">
+        <div class="card">
+          <span class="step-num">STEP 1</span>
+          <h3>Check Releases</h3>
+          <p>Calls GitHub Releases API only on click (12 s timeout, zero telemetry) and compares strict SemVer tags.</p>
+        </div>
+        <div class="card">
+          <span class="step-num">STEP 2</span>
+          <h3>Pin Trusted URL</h3>
+          <p>Allows only <code>github.com/SudhirDevOps1/NETPULSE/releases/download/&lt;tag&gt;/*Setup*.exe</code>.</p>
+        </div>
+        <div class="card">
+          <span class="step-num">STEP 3</span>
+          <h3>Stream &amp; Validate</h3>
+          <p>Writes to <code>.part</code> (256 MiB cap), checks <code>&gt; 1 MiB</code> + <code>MZ</code> PE header, then atomically renames.</p>
+        </div>
+        <div class="card">
+          <span class="step-num">STEP 4</span>
+          <h3>Safe Restart</h3>
+          <p>Drains SQLite cleanly and launches detached silent Inno Setup upgrade with automatic relaunch.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="stack">
+      <div class="sec-head">
+        <h2>Engineered for Speed &amp; Safety</h2>
+        <p>Continuously built, tested, Clippy-checked, and CodeQL-scanned on GitHub Actions.</p>
+      </div>
+      <div class="stack">
+        <span class="chip">🦀 Rust 1.80+</span>
+        <span class="chip">💎 Slint UI (femtovg)</span>
+        <span class="chip">🪟 Win32 IP Helper &amp; WLAN API</span>
+        <span class="chip">🗄️ SQLite (WAL mode)</span>
+        <span class="chip">📦 Inno Setup 6 (per-user)</span>
+        <span class="chip">🛡️ CodeQL + Trivy + OSV + Gitleaks</span>
+      </div>
+    </section>
+
+    <section id="docs">
+      <div class="sec-head">
+        <h2>Documentation &amp; Transparency</h2>
+        <p>Explore architecture decisions, testing reports, and security guarantees.</p>
+      </div>
+      <div class="grid-3">
+        <a class="card doc-link" href="https://github.com/SudhirDevOps1/NETPULSE/blob/main/docs/ARCHITECTURE.md">
+          <h3>🏗️ Architecture</h3>
+          <p>Threading model, Windows API integration, tray lifecycle, widget clamping &amp; updater design.</p>
+          <span>Read ARCHITECTURE.md →</span>
+        </a>
+        <a class="card doc-link" href="https://github.com/SudhirDevOps1/NETPULSE/blob/main/docs/TESTING_REPORT.md">
+          <h3>🧪 Testing Report</h3>
+          <p>Unit &amp; integration test coverage for throughput, SQLite, updater, auto-start &amp; tray.</p>
+          <span>Read TESTING_REPORT.md →</span>
+        </a>
+        <a class="card doc-link" href="https://github.com/SudhirDevOps1/NETPULSE/blob/main/docs/PERFORMANCE_REPORT.md">
+          <h3>⚡ Performance Report</h3>
+          <p>Bounded ring buffer, graph downsampling, batch writer &amp; Windows profiling script.</p>
+          <span>Read PERFORMANCE_REPORT.md →</span>
+        </a>
+        <a class="card doc-link" href="https://github.com/SudhirDevOps1/NETPULSE/blob/main/SECURITY.md">
+          <h3>🔒 Security Policy</h3>
+          <p>Supported versions, vulnerability disclosure &amp; full outbound network trust table.</p>
+          <span>Read SECURITY.md →</span>
+        </a>
+        <a class="card doc-link" href="https://github.com/SudhirDevOps1/NETPULSE/blob/main/CONTRIBUTING.md">
+          <h3>🤝 Contributing</h3>
+          <p>Local setup, commit convention, PR checks &amp; honesty ground rules.</p>
+          <span>Read CONTRIBUTING.md →</span>
+        </a>
+        <a class="card doc-link" href="https://github.com/SudhirDevOps1/NETPULSE/blob/main/CHANGELOG.md">
+          <h3>📝 Changelog</h3>
+          <p>Automated semantic version history powered by Release Please.</p>
+          <span>Read CHANGELOG.md →</span>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      Built with ❤️ by <a href="https://github.com/SudhirDevOps1">SudhirDevOps1</a> •
+      <a href="https://github.com/SudhirDevOps1/NETPULSE">GitHub</a> •
+      <a href="https://github.com/SudhirDevOps1/NETPULSE/releases">Releases</a> •
+      <a href="https://github.com/SudhirDevOps1/NETPULSE/blob/main/LICENSE">MIT License</a>
+    </div>
+  </footer>
+
+  <script>
+    // Enhance hero badge & download button with the latest published GitHub Release (graceful fallback).
+    fetch("https://api.github.com/repos/SudhirDevOps1/NETPULSE/releases/latest")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((rel) => {
+        if (!rel || !rel.tag_name) return;
+        const label = document.getElementById("version-label");
+        if (label) label.textContent = `Latest ${rel.tag_name} • Windows 10 / 11 x64 • Privacy-First`;
+        const setup = (rel.assets || []).find((a) => /Setup.*\.exe$/i.test(a.name || ""));
+        if (setup && setup.browser_download_url) {
+          const btn = document.getElementById("btn-setup");
+          if (btn) {
+            btn.href = setup.browser_download_url;
+            btn.textContent = `⬇️ Download ${rel.tag_name} Setup.exe`;
+          }
+          const nav = document.getElementById("nav-download");
+          if (nav) nav.href = setup.browser_download_url;
+        }
+      })
+      .catch(() => {});
+  </script>
+</body>
+</html>
