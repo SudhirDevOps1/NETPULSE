@@ -58,7 +58,7 @@ ISCC.exe installer.iss   # outputs dist\NetPulse-Setup-1.0.0-x64.exe
 ```
 
 ### Continuous Integration
-GitHub Actions workflow (`.github/workflows/windows-ci.yml`) automatically runs `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`, builds `netpulse.exe`, packages `NetPulse-Setup-1.0.0-x64.exe` via Inno Setup, uploads both as artifacts, and publishes the installer to GitHub Releases on `main` pushes.
+GitHub Actions workflow (`.github/workflows/windows-ci.yml`) runs on pushes to `main`/`develop`, version tags (`v*`), and pull requests targeting `main`: `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --all-targets`, a release build of `netpulse.exe`, and Inno Setup packaging of `NetPulse-Setup-1.0.0-x64.exe`. Both binaries are uploaded as workflow artifacts; the installer is published to GitHub Releases only for `v*` tags (Release Please opens/updates the release PR and tag from `main`). CodeQL, security scans (gitleaks, Trivy, OSV), version checks, and PR-title convention checks run in companion workflows.
 
 ## Documentation
 - [Architecture & Design Decisions](docs/ARCHITECTURE.md)

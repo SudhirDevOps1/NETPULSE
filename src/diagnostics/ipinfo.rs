@@ -15,22 +15,48 @@ pub struct IpInfo {
 }
 
 pub async fn fetch_public_ip_info() -> Result<IpInfo> {
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(8))
-        .build()?;
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    let client = CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .timeout(Duration::from_secs(8))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new())
+    });
     let resp: serde_json::Value = client
         .get("https://ipinfo.io/json")
-        .header("User-Agent", "NetPulse/1.0 (local network monitor)")
+        .header(
+            "User-Agent",
+            concat!(
+                "NetPulse/",
+                env!("CARGO_PKG_VERSION"),
+                " (local network monitor)"
+            ),
+        )
         .send()
         .await?
+        .error_for_status()?
         .json()
         .await?;
 
-    Ok(IpInfo {
-        ip: resp["ip"].as_str().unwrap_or_default().to_string(),
-        org: resp["org"].as_str().unwrap_or_default().to_string(),
-        city: resp["city"].as_str().unwrap_or_default().to_string(),
-        region: resp["region"].as_str().unwrap_or_default().to_string(),
-        country: resp["country"].as_str().unwrap_or_default().to_string(),
-    })
+    let info = IpInfo {
+        ip: resp["ip"].as_str().unwrap_or_default().trim().to_string(),
+        org: resp["org"].as_str().unwrap_or_default().trim().to_string(),
+        city: resp["city"].as_str().unwrap_or_default().trim().to_string(),
+        region: resp["region"]
+            .as_str()
+            .unwrap_or_default()
+            .trim()
+            .to_string(),
+        country: resp["country"]
+            .as_str()
+            .unwrap_or_default()
+            .trim()
+            .to_string(),
+    };
+    if info.ip.is_empty() {
+        return Err(crate::error::NetPulseError::Diagnostics(
+            "ipinfo.io returned no public IP address".into(),
+        ));
+    }
+    Ok(info)
 }

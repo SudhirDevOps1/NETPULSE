@@ -31,12 +31,17 @@ pub fn lookup_dns(hostname: &str) -> Result<DnsLookupResult> {
             let mut ips: Vec<String> = iter.map(|sa| sa.ip().to_string()).collect();
             ips.sort();
             ips.dedup();
+            let success = !ips.is_empty();
             Ok(DnsLookupResult {
                 hostname: trimmed.to_string(),
                 resolved_addresses: ips,
                 response_time_ms: elapsed_ms,
-                success: true,
-                error: None,
+                success,
+                error: if success {
+                    None
+                } else {
+                    Some("No addresses returned for hostname".into())
+                },
             })
         }
         Err(e) => {

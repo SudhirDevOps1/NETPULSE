@@ -1,0 +1,45 @@
+# OSV-Scanner configuration for NetPulse.
+# Cargo.lock is scanned cross-platform, so it includes Linux-only transitive
+# crates behind Slint/winit (zbus, glib, GTK) that are never compiled on the
+# Windows targets this app ships. Unmaintained advisories without a fixed
+# crate release are accepted with an explicit reason below.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2025-0141" # bincode unmaintained (transitive via Slint typed-index-collections)
+reason = "Unmaintained informational advisory; no fixed release available; not directly used by NetPulse."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543" # chrono unmaintained
+reason = "Unmaintained informational advisory; chrono is a direct dependency with no fixed release available."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0441" # pin-utils unmaintained
+reason = "Unmaintained informational advisory; transitive via Slint spin_on; no fixed release available."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0370" # proc-macro-error unmaintained
+reason = "Unmaintained informational advisory; Linux GTK build-dependency chain only, not compiled on Windows."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0192" # ttf-parser unmaintained
+reason = "Unmaintained informational advisory; transitive via Slint owned_ttf_parser; no fixed release available."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0370" # zvariant unmaintained
+reason = "Unmaintained informational advisory; Linux-only zbus chain (Slint winit backend), not compiled on Windows."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0371" # zbus_names unmaintained
+reason = "Unmaintained informational advisory; Linux-only zbus chain (Slint winit backend), not compiled on Windows."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0372" # zvariant_derive unmaintained
+reason = "Unmaintained informational advisory; Linux-only zbus chain (Slint winit backend), not compiled on Windows."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0429" # glib VariantStrIter unsoundness
+reason = "Linux-only GTK/libappindicator transitive; not compiled on Windows; upgrade blocked by GTK stack pinned via tray-icon."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0752" # zbus D-Bus deadlock
+reason = "Linux-only D-Bus transitive (Slint winit backend); not compiled on Windows; fixed in zbus 5.19.3, update tracked separately."

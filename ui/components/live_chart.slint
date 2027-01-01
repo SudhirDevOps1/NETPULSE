@@ -1,16 +1,19 @@
 import { Palette } from "../theme.slint";
+import { Icon } from "icons.slint";
 
-component TimePill inherits Rectangle {
+component RangePill inherits Rectangle {
     in property <string> label;
     in property <bool> selected;
     callback clicked();
 
-    width: 46px;
-    height: 28px;
-    border-radius: 8px;
-    background: root.selected ? Palette.accent_blue : Palette.chip_bg;
+    width: 42px;
+    height: 30px;
+    border-radius: 9px;
+    background: root.selected
+        ? @linear-gradient(180deg, #329dff 0%, #1b7cf5 100%)
+        : (touch.has-hover ? #141c40 : #0c1430);
     border-width: 1px;
-    border-color: root.selected ? Palette.accent_blue : Palette.border_subtle;
+    border-color: root.selected ? #4aacff : #1c264e;
 
     touch := TouchArea { clicked => { root.clicked(); } }
 
@@ -18,7 +21,7 @@ component TimePill inherits Rectangle {
         width: 100%;
         height: 100%;
         text: root.label;
-        color: root.selected ? #ffffff : Palette.text_secondary;
+        color: root.selected ? #ffffff : #9aa6cc;
         font-size: 12px;
         font-weight: 700;
         horizontal-alignment: center;
@@ -26,131 +29,217 @@ component TimePill inherits Rectangle {
     }
 }
 
-// Real-time throughput graph. Paths are generated in Rust from actual
-// recorded measurement series; y-axis labels reflect the true data scale.
+// Real-time throughput graph matching docs/screenshots/dashboard.png.
+// Paths are generated in Rust from actual recorded measurement series.
 export component LiveChart inherits Rectangle {
     in property <string> dl_path: "";
     in property <string> dl_fill_path: "";
     in property <string> ul_path: "";
     in property <string> ul_fill_path: "";
-    in property <string> label_max: "0";
-    in property <string> label_75: "0";
-    in property <string> label_50: "0";
-    in property <string> label_25: "0";
+    in property <string> label_max: "100";
+    in property <string> label_75: "75";
+    in property <string> label_50: "50";
+    in property <string> label_25: "25";
     in-out property <int> range_index: 1;
+    callback range_changed();
 
-    background: Palette.bg_card;
-    border-radius: 14px;
+    background: Palette.dark
+        ? @linear-gradient(135deg, #090c20 0%, #0a0c24 52%, #11143c 100%)
+        : Palette.bg_card;
+    border-radius: 16px;
     border-width: 1px;
-    border-color: Palette.border_subtle;
-    drop-shadow-blur: 12px;
-    drop-shadow-color: #00000033;
-    min-height: 300px;
+    border-color: Palette.dark ? #1c2050 : Palette.border_subtle;
+    clip: true;
 
     VerticalLayout {
-        padding: 18px;
-        spacing: 12px;
+        padding-left: 22px;
+        padding-right: 24px;
+        padding-top: 14px;
+        padding-bottom: 14px;
+        spacing: 0px;
 
+        // Header: title + centered range pills (legend sits below on the right)
         HorizontalLayout {
-            spacing: 14px;
-            alignment: start;
+            height: 44px;
+            spacing: 0px;
+            cross-axis-alignment: center;
 
-            Text {
-                text: "📈 Real-Time Graph";
-                color: Palette.text_primary;
-                font-size: 16px;
-                font-weight: 800;
-                vertical-alignment: center;
+            HorizontalLayout {
+                spacing: 9px;
+                alignment: start;
+                cross-axis-alignment: center;
+
+                Icon {
+                    kind: "chart";
+                    tint: Palette.accent_blue;
+                    size: 21px;
+                    weight: 2.0px;
+                }
+                Text {
+                    text: "Real-Time Graph";
+                    color: Palette.text_primary;
+                    font-size: 17px;
+                    font-weight: 700;
+                    letter-spacing: 0.1px;
+                    vertical-alignment: center;
+                }
             }
 
             Rectangle { horizontal-stretch: 1; }
 
-            Text {
-                text: "● Download";
-                color: Palette.accent_blue;
-                font-size: 12px;
-                font-weight: 600;
-                vertical-alignment: center;
+            HorizontalLayout {
+                spacing: 6px;
+                cross-axis-alignment: center;
+                alignment: start;
+
+                RangePill { label: "1m"; selected: root.range_index == 0; clicked => { root.range_index = 0; root.range_changed(); } }
+                RangePill { label: "5m"; selected: root.range_index == 1; clicked => { root.range_index = 1; root.range_changed(); } }
+                RangePill { label: "1h"; selected: root.range_index == 2; clicked => { root.range_index = 2; root.range_changed(); } }
+                RangePill { label: "1d"; selected: root.range_index == 3; clicked => { root.range_index = 3; root.range_changed(); } }
+                RangePill { label: "1w"; selected: root.range_index == 4; clicked => { root.range_index = 4; root.range_changed(); } }
             }
-            Text {
-                text: "● Upload";
-                color: Palette.accent_purple;
-                font-size: 12px;
-                font-weight: 600;
-                vertical-alignment: center;
-            }
+
+            Rectangle { width: 74px; }
         }
 
+        // Legend row
         HorizontalLayout {
-            spacing: 8px;
+            height: 28px;
+            spacing: 0px;
             alignment: end;
+            cross-axis-alignment: center;
 
-            TimePill { label: "1m"; selected: root.range_index == 0; clicked => { root.range_index = 0; } }
-            TimePill { label: "5m"; selected: root.range_index == 1; clicked => { root.range_index = 1; } }
-            TimePill { label: "1h"; selected: root.range_index == 2; clicked => { root.range_index = 2; } }
-            TimePill { label: "1d"; selected: root.range_index == 3; clicked => { root.range_index = 3; } }
-            TimePill { label: "1w"; selected: root.range_index == 4; clicked => { root.range_index = 4; } }
+            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Palette.legend_download; }
+            Rectangle { width: 7px; }
+            Text { text: "Download"; color: Palette.text_secondary; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+            Rectangle { width: 22px; }
+            Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Palette.legend_upload; }
+            Rectangle { width: 7px; }
+            Text { text: "Upload"; color: Palette.text_secondary; font-size: 13px; font-weight: 600; vertical-alignment: center; }
         }
 
-        Rectangle {
-            horizontal-stretch: 1;
-            height: 220px;
-            background: Palette.bg_chart;
-            border-radius: 12px;
-            border-width: 1px;
-            border-color: Palette.border_subtle;
-            clip: true;
+        // Plot: y-axis labels + grid + curves
+        HorizontalLayout {
+            vertical-stretch: 1;
+            min-height: 150px;
+            spacing: 4px;
 
-            // Horizontal gridlines at true quarter positions
-            Rectangle { y: 0px;   height: 1px; background: Palette.border_subtle; x: 0px; width: parent.width; }
-            Rectangle { y: parent.height * 0.25; height: 1px; background: Palette.border_subtle; x: 0px; width: parent.width; }
-            Rectangle { y: parent.height * 0.5;  height: 1px; background: Palette.border_subtle; x: 0px; width: parent.width; }
-            Rectangle { y: parent.height * 0.75; height: 1px; background: Palette.border_subtle; x: 0px; width: parent.width; }
-
-            // Y axis labels at the same quarter positions (real Mbps scale)
-            Text { x: 6px; y: parent.height * 0.0 - 7px; text: root.label_max; color: Palette.text_muted; font-size: 11px; }
-            Text { x: 6px; y: parent.height * 0.25 - 7px; text: root.label_75; color: Palette.text_muted; font-size: 11px; }
-            Text { x: 6px; y: parent.height * 0.5 - 7px; text: root.label_50; color: Palette.text_muted; font-size: 11px; }
-            Text { x: 6px; y: parent.height * 0.75 - 7px; text: root.label_25; color: Palette.text_muted; font-size: 11px; }
-            Text { x: 6px; y: parent.height - 18px; text: "0"; color: Palette.text_muted; font-size: 11px; }
-            Text { x: 6px; y: 2px; text: "Mbps"; color: Palette.text_muted; font-size: 10px; }
-
-            // Upload (drawn first, below download)
-            Path {
-                width: 100%;
+            // Y axis column
+            Rectangle {
+                width: 58px;
                 height: 100%;
-                viewbox-width: 640;
-                viewbox-height: 200;
-                fill: #9d4ede40;
-                commands: root.ul_fill_path;
-            }
-            Path {
-                width: 100%;
-                height: 100%;
-                viewbox-width: 640;
-                viewbox-height: 200;
-                stroke: Palette.accent_purple;
-                stroke-width: 2.4px;
-                commands: root.ul_path;
+
+                Text {
+                    text: "Mbps";
+                    x: 2px;
+                    y: (parent.height - self.height) / 2;
+                    width: 22px;
+                    color: Palette.text_secondary;
+                    font-size: 11px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    transform-origin: { x: self.width / 2, y: self.height / 2 };
+                    transform-rotation: -90deg;
+                }
+
+                Text { x: 26px; y: 8px + (parent.height - 16px) * 0.0 - 8px; width: 32px; text: root.label_max; color: Palette.text_primary; font-size: 12px; font-weight: 500; horizontal-alignment: right; }
+                Text { x: 26px; y: 8px + (parent.height - 16px) * 0.25 - 8px; width: 32px; text: root.label_75; color: Palette.text_secondary; font-size: 12px; font-weight: 500; horizontal-alignment: right; }
+                Text { x: 26px; y: 8px + (parent.height - 16px) * 0.5 - 8px; width: 32px; text: root.label_50; color: Palette.text_secondary; font-size: 12px; font-weight: 500; horizontal-alignment: right; }
+                Text { x: 26px; y: 8px + (parent.height - 16px) * 0.75 - 8px; width: 32px; text: root.label_25; color: Palette.text_secondary; font-size: 12px; font-weight: 500; horizontal-alignment: right; }
+                Text { x: 26px; y: 8px + (parent.height - 16px) * 1.0 - 8px; width: 32px; text: "0"; color: Palette.text_secondary; font-size: 12px; font-weight: 500; horizontal-alignment: right; }
             }
 
-            // Download
-            Path {
-                width: 100%;
+            // Plot area
+            Rectangle {
+                horizontal-stretch: 1;
                 height: 100%;
-                viewbox-width: 640;
-                viewbox-height: 200;
-                fill: #1d8cff40;
-                commands: root.dl_fill_path;
-            }
-            Path {
-                width: 100%;
-                height: 100%;
-                viewbox-width: 640;
-                viewbox-height: 200;
-                stroke: Palette.accent_blue;
-                stroke-width: 2.8px;
-                commands: root.dl_path;
+                clip: true;
+
+                // Horizontal grid lines
+                Rectangle { x: 0px; y: 8px + (parent.height - 16px) * 0.0; width: 100%; height: 1px; background: Palette.dark ? #1a2550 : #dde4f4; }
+                Rectangle { x: 0px; y: 8px + (parent.height - 16px) * 0.25; width: 100%; height: 1px; background: Palette.dark ? #19224a : #e2e8f6; }
+                Rectangle { x: 0px; y: 8px + (parent.height - 16px) * 0.5; width: 100%; height: 1px; background: Palette.dark ? #19224a : #e2e8f6; }
+                Rectangle { x: 0px; y: 8px + (parent.height - 16px) * 0.75; width: 100%; height: 1px; background: Palette.dark ? #19224a : #e2e8f6; }
+                Rectangle { x: 0px; y: 8px + (parent.height - 16px) * 1.0; width: 100%; height: 1px; background: Palette.dark ? #2a3768 : #c9d3ea; }
+
+                // Vertical grid lines
+                Rectangle { x: parent.width * 0.1667; y: 8px + (parent.height - 16px) * 0.0; width: 1px; height: parent.height - 16px; background: Palette.dark ? #162043 : #e4e9f6; }
+                Rectangle { x: parent.width * 0.3333; y: 8px + (parent.height - 16px) * 0.0; width: 1px; height: parent.height - 16px; background: Palette.dark ? #162043 : #e4e9f6; }
+                Rectangle { x: parent.width * 0.5; y: 8px + (parent.height - 16px) * 0.0; width: 1px; height: parent.height - 16px; background: Palette.dark ? #162043 : #e4e9f6; }
+                Rectangle { x: parent.width * 0.6667; y: 8px + (parent.height - 16px) * 0.0; width: 1px; height: parent.height - 16px; background: Palette.dark ? #162043 : #e4e9f6; }
+                Rectangle { x: parent.width * 0.8333; y: 8px + (parent.height - 16px) * 0.0; width: 1px; height: parent.height - 16px; background: Palette.dark ? #162043 : #e4e9f6; }
+
+                // Area fills (drawn first, below the lines)
+                Path {
+                    x: 0px; y: 8px;
+                    width: 100%; height: parent.height - 16px;
+                    viewbox-width: 640; viewbox-height: 200;
+                    fit: ImageFit.fill;
+                    fill: Palette.dark
+                        ? @linear-gradient(180deg, #1d8cff59 0%, #1d8cff24 55%, #1d8cff0a 100%)
+                        : @linear-gradient(180deg, #1d6bff40 0%, #1d6bff0a 100%);
+                    commands: root.dl_fill_path;
+                }
+                Path {
+                    x: 0px; y: 8px;
+                    width: 100%; height: parent.height - 16px;
+                    viewbox-width: 640; viewbox-height: 200;
+                    fit: ImageFit.fill;
+                    fill: Palette.dark
+                        ? @linear-gradient(180deg, #9b45f54d 0%, #9b45f51f 55%, #9b45f508 100%)
+                        : @linear-gradient(180deg, #8b35e03d 0%, #8b35e008 100%);
+                    commands: root.ul_fill_path;
+                }
+
+                // Upload curve (glow + crisp stroke)
+                Path {
+                    x: 0px; y: 8px;
+                    width: 100%; height: parent.height - 16px;
+                    viewbox-width: 640; viewbox-height: 200;
+                    fit: ImageFit.fill;
+                    stroke: #a855f7;
+                    stroke-width: 6px;
+                    opacity: 0.20;
+                    stroke-line-cap: round;
+                    stroke-line-join: round;
+                    commands: root.ul_path;
+                }
+                Path {
+                    x: 0px; y: 8px;
+                    width: 100%; height: parent.height - 16px;
+                    viewbox-width: 640; viewbox-height: 200;
+                    fit: ImageFit.fill;
+                    stroke: Palette.dark ? #ac58fa : #7a2fd0;
+                    stroke-width: 2.4px;
+                    stroke-line-cap: round;
+                    stroke-line-join: round;
+                    commands: root.ul_path;
+                }
+
+                // Download curve (glow + crisp stroke)
+                Path {
+                    x: 0px; y: 8px;
+                    width: 100%; height: parent.height - 16px;
+                    viewbox-width: 640; viewbox-height: 200;
+                    fit: ImageFit.fill;
+                    stroke: #1d9bff;
+                    stroke-width: 7px;
+                    opacity: 0.22;
+                    stroke-line-cap: round;
+                    stroke-line-join: round;
+                    commands: root.dl_path;
+                }
+                Path {
+                    x: 0px; y: 8px;
+                    width: 100%; height: parent.height - 16px;
+                    viewbox-width: 640; viewbox-height: 200;
+                    fit: ImageFit.fill;
+                    stroke: Palette.dark ? #2fa0ff : #1668e3;
+                    stroke-width: 2.6px;
+                    stroke-line-cap: round;
+                    stroke-line-join: round;
+                    commands: root.dl_path;
+                }
             }
         }
     }

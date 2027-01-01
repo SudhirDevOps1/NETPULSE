@@ -14,8 +14,12 @@ on:
   pull_request:
     paths:
       - "Cargo.toml"
+      - "Cargo.lock"
       - "installer.iss"
       - "README.md"
+      - ".release-please-manifest.json"
+      - "scripts/version.py"
+      - ".github/workflows/version-check.yml"
   workflow_dispatch:
 
 permissions:

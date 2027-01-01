@@ -2,13 +2,21 @@ use crate::db::Database;
 use crate::monitor::types::{AdapterSnapshot, TrafficSample};
 use chrono::Utc;
 use rusqlite::params;
-use std::time::Duration;
-use tokio::sync::mpsc;
-use tracing::{debug, error};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tokio::sync::{mpsc, Notify};
+use tracing::{debug, error, warn};
+
+/// Maximum buffered commands before the writer starts shedding the oldest pending
+/// samples (disk/database stall protection). Generous enough for normal 1 Hz operation.
+const MAX_PENDING: usize = 4_096;
+/// Flush when this many items are queued, or when the idle interval elapses.
+const BATCH_LIMIT: usize = 32;
+const FLUSH_INTERVAL: Duration = Duration::from_secs(5);
 
 /// Commands sent from the 1Hz monitoring engine to the batched SQLite writer.
 /// High-frequency samples are buffered in memory and flushed in a single transaction
-/// every 5 seconds or 32 items to minimize disk I/O and SSD wear.
+/// every 5 seconds, every 32 items, or immediately on graceful shutdown.
 #[derive(Debug, Clone)]
 pub enum BatchWriteCommand {
     UpsertInterface(AdapterSnapshot),
@@ -41,6 +49,7 @@ pub enum BatchWriteCommand {
 #[derive(Clone)]
 pub struct BatchWriterHandle {
     tx: mpsc::Sender<BatchWriteCommand>,
+    done: Arc<Notify>,
 }
 
 impl BatchWriterHandle {
@@ -52,83 +61,185 @@ impl BatchWriterHandle {
         self.tx.try_send(cmd)
     }
 
+    /// Sends a command, waiting for queue capacity instead of silently dropping it.
+    /// Used by the monitor loop so graceful shutdown can never lose closed commands.
+    pub async fn send_wait(&self, cmd: BatchWriteCommand) {
+        if let Err(e) = self.tx.send(cmd).await {
+            error!("Batch writer queue closed; dropped command: {e}");
+        }
+    }
+
+    /// Requests a final drain + flush and waits until the writer task has completely
+    /// finished so the process never exits before pending SQLite records hit disk.
     pub async fn shutdown(&self) {
         let _ = self.tx.send(BatchWriteCommand::FlushAndShutdown).await;
+        self.done.notified().await;
     }
 }
 
 pub fn spawn_batch_writer(db: Database) -> BatchWriterHandle {
-    let (tx, mut rx) = mpsc::channel::<BatchWriteCommand>(1_024);
+    let (tx, mut rx) = mpsc::channel::<BatchWriteCommand>(4_096);
+    let done = Arc::new(Notify::new());
+    let done_task = Arc::clone(&done);
 
-    tokio::task::spawn_blocking(move || {
-        let conn = match db.connect() {
-            Ok(c) => c,
-            Err(e) => {
+    tokio::spawn(async move {
+        let conn = match tokio::task::spawn_blocking(move || db.connect()).await {
+            Ok(Ok(c)) => Some(Arc::new(Mutex::new(c))),
+            Ok(Err(e)) => {
                 error!("Batch writer failed to open SQLite connection: {e}");
-                return;
+                None
+            }
+            Err(e) => {
+                error!("Batch writer connection task failed: {e}");
+                None
             }
         };
 
-        let mut pending: Vec<BatchWriteCommand> = Vec::with_capacity(64);
-        let mut last_flush = std::time::Instant::now();
-        let flush_interval = Duration::from_secs(5);
+        let Some(conn) = conn else {
+            done_task.notify_one();
+            return;
+        };
+
+        let mut pending: Vec<BatchWriteCommand> = Vec::with_capacity(BATCH_LIMIT + 16);
+        let mut last_flush = Instant::now();
+        let mut shutting_down = false;
 
         loop {
-            match rx.blocking_recv() {
-                Some(BatchWriteCommand::FlushAndShutdown) => {
-                    if !pending.is_empty() {
-                        flush_batch(&conn, &mut pending);
+            let wait = FLUSH_INTERVAL.saturating_sub(last_flush.elapsed());
+            let sleep = tokio::time::sleep(wait);
+            tokio::pin!(sleep);
+
+            let next = if shutting_down {
+                // Drain everything still in the channel before the final flush.
+                rx.try_recv().ok()
+            } else {
+                tokio::select! {
+                    msg = rx.recv() => msg,
+                    _ = &mut sleep => {
+                        if !pending.is_empty() {
+                            flush_pending(&conn, &mut pending).await;
+                            last_flush = Instant::now();
+                        } else {
+                            last_flush = Instant::now();
+                        }
+                        continue;
                     }
-                    debug!("Batch writer flushed pending records and exited cleanly");
-                    break;
+                }
+            };
+
+            match next {
+                Some(BatchWriteCommand::FlushAndShutdown) => {
+                    shutting_down = true;
+                    // Keep draining to catch anything queued right before shutdown.
+                    while let Ok(cmd) = rx.try_recv() {
+                        if !matches!(cmd, BatchWriteCommand::FlushAndShutdown) {
+                            push_pending(&mut pending, cmd);
+                        }
+                    }
                 }
                 Some(cmd) => {
-                    pending.push(cmd);
-                    // Drain any immediately queued items without blocking
-                    while pending.len() < 64 {
+                    if shutting_down {
+                        push_pending(&mut pending, cmd);
+                        continue;
+                    }
+                    push_pending(&mut pending, cmd);
+                    while pending.len() < BATCH_LIMIT {
                         match rx.try_recv() {
                             Ok(BatchWriteCommand::FlushAndShutdown) => {
-                                flush_batch(&conn, &mut pending);
-                                return;
+                                shutting_down = true;
+                                break;
                             }
-                            Ok(next) => pending.push(next),
+                            Ok(other) => push_pending(&mut pending, other),
                             Err(_) => break,
                         }
                     }
-
-                    if pending.len() >= 32 || last_flush.elapsed() >= flush_interval {
-                        flush_batch(&conn, &mut pending);
-                        last_flush = std::time::Instant::now();
+                    if pending.len() >= BATCH_LIMIT {
+                        flush_pending(&conn, &mut pending).await;
+                        last_flush = Instant::now();
                     }
                 }
                 None => {
                     if !pending.is_empty() {
-                        flush_batch(&conn, &mut pending);
+                        flush_pending(&conn, &mut pending).await;
                     }
+                    debug!("Batch writer channel closed; flushed pending records and exited");
                     break;
                 }
             }
+
+            if shutting_down && rx.is_empty() {
+                if !pending.is_empty() {
+                    flush_pending(&conn, &mut pending).await;
+                }
+                debug!("Batch writer flushed pending records and exited cleanly");
+                break;
+            }
+            if shutting_down {
+                // Give in-flight shutdown senders a moment to enqueue their last command,
+                // then continue the loop until the channel is observed empty.
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
         }
+        done_task.notify_one();
     });
 
-    BatchWriterHandle { tx }
+    BatchWriterHandle { tx, done }
 }
 
-fn flush_batch(conn: &rusqlite::Connection, pending: &mut Vec<BatchWriteCommand>) {
+fn push_pending(pending: &mut Vec<BatchWriteCommand>, cmd: BatchWriteCommand) {
+    if pending.len() >= MAX_PENDING {
+        // Prefer keeping fresh measurements over stale queued data while the disk is stuck.
+        warn!("Batch writer buffer full; shedding oldest pending write command");
+        pending.remove(0);
+    }
+    pending.push(cmd);
+}
+
+async fn flush_pending(
+    conn: &Arc<Mutex<rusqlite::Connection>>,
+    pending: &mut Vec<BatchWriteCommand>,
+) {
     if pending.is_empty() {
         return;
+    }
+    let batch = std::mem::take(pending);
+    let conn = Arc::clone(conn);
+    let result = tokio::task::spawn_blocking(move || {
+        let batch_len = batch.len();
+        match conn.lock() {
+            Ok(conn) => {
+                flush_batch(&conn, batch);
+                batch_len
+            }
+            Err(e) => {
+                error!("SQLite connection mutex poisoned: {e}");
+                0
+            }
+        }
+    })
+    .await;
+    if let Err(e) = result {
+        error!("SQLite batch flush task failed: {e}");
+    }
+}
+
+/// Writes one batch inside a single transaction. Individual statement failures are
+/// logged and skipped; transaction begin/commit failures are surfaced via logs and
+/// leave the database consistent thanks to SQLite's rollback semantics.
+fn flush_batch(conn: &rusqlite::Connection, batch: Vec<BatchWriteCommand>) -> bool {
+    if batch.is_empty() {
+        return true;
     }
     let tx = match conn.unchecked_transaction() {
         Ok(t) => t,
         Err(e) => {
             error!("Failed to begin SQLite batch transaction: {e}");
-            pending.clear();
-            return;
+            return false;
         }
     };
 
     let now_rfc3339 = Utc::now().to_rfc3339();
-    for cmd in pending.drain(..) {
+    for cmd in batch {
         let res = match cmd {
             BatchWriteCommand::UpsertInterface(a) => tx.execute(
                 "INSERT INTO network_interfaces
@@ -261,7 +372,11 @@ fn flush_batch(conn: &rusqlite::Connection, pending: &mut Vec<BatchWriteCommand>
         }
     }
 
-    if let Err(e) = tx.commit() {
-        error!("SQLite batch commit failed: {e}");
+    match tx.commit() {
+        Ok(_) => true,
+        Err(e) => {
+            error!("SQLite batch commit failed; batch rolled back: {e}");
+            false
+        }
     }
 }

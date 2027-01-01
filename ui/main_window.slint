@@ -1,123 +1,509 @@
-import { Button, CheckBox, ComboBox, LineEdit, ScrollView, Slider, SpinBox } from "std-widgets.slint";
+import { CheckBox, ComboBox, LineEdit, ScrollView, Slider, SpinBox } from "std-widgets.slint";
 import { Palette } from "theme.slint";
 import { Sidebar } from "components/sidebar.slint";
 import { KpiCard } from "components/kpi_card.slint";
 import { LiveChart } from "components/live_chart.slint";
+import { Icon } from "components/icons.slint";
 import { WidgetWindow } from "widget_window.slint";
 
 export { Palette, WidgetWindow }
 
 component SectionCard inherits Rectangle {
-    background: Palette.bg_card;
-    border-radius: 14px;
+    background: Palette.dark ? #0a0c23 : #ffffff;
+    border-radius: 16px;
     border-width: 1px;
-    border-color: Palette.border_subtle;
+    border-color: Palette.dark ? #1b2048 : Palette.border_subtle;
 }
 
-// Quick Tools tile: real actions only — navigation or live diagnostics execution.
+component PageTitle inherits HorizontalLayout {
+    in property <string> icon_kind;
+    in property <string> title;
+    in property <string> subtitle: "";
+    height: 46px;
+    spacing: 12px;
+    cross-axis-alignment: center;
+
+    Rectangle {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        background: #12305c;
+        Icon {
+            kind: root.icon_kind;
+            tint: #2f9dff;
+            size: 22px;
+            weight: 2.2px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    VerticalLayout {
+        spacing: 1px;
+
+        Text {
+            text: root.title;
+            color: Palette.text_primary;
+            font-size: 23px;
+            font-weight: 800;
+            letter-spacing: -0.2px;
+        }
+        Text {
+            text: root.subtitle;
+            color: Palette.text_secondary;
+            font-size: 12.5px;
+            font-weight: 400;
+        }
+    }
+}
+
+component ActionButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary: false;
+    in property <bool> enabled: true;
+    in property <length> pref_width: 150px;
+    callback clicked();
+
+    width: root.pref_width;
+    height: 36px;
+    border-radius: 9px;
+    background: root.primary
+        ? (root.enabled ? @linear-gradient(180deg, #329dff 0%, #1b7cf5 100%) : #1a2244)
+        : (touch.has-hover ? #192148 : #101632);
+    border-width: 1px;
+    border-color: root.primary ? #4aacff : (Palette.dark ? #242e58 : Palette.border_subtle);
+    opacity: root.enabled ? 1.0 : 0.55;
+
+    Text {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        color: root.primary ? #ffffff : Palette.text_primary;
+        font-size: 13px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { if (root.enabled) { root.clicked(); } }
+    }
+}
+
+component IconButton inherits Rectangle {
+    in property <string> icon_kind;
+    in property <color> icon_color: #cbd4ee;
+    in property <bool> active: true;
+    callback clicked();
+
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: touch.has-hover ? #ffffff12 : transparent;
+
+    Icon {
+        kind: root.icon_kind;
+        tint: root.icon_color;
+        size: 19px;
+        weight: 1.9px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component WindowControlButton inherits Rectangle {
+    in property <string> icon_kind;
+    in property <bool> danger: false;
+    callback clicked();
+
+    width: 36px;
+    height: 24px;
+    border-radius: 6px;
+    background: touch.has-hover ? (root.danger ? #e5484dcc : #ffffff18) : transparent;
+
+    Icon {
+        kind: root.icon_kind;
+        tint: touch.has-hover && root.danger ? #ffffff : #b9c4e6;
+        size: 12px;
+        weight: 2.0px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 component ToolTile inherits Rectangle {
-    in property <string> icon;
+    in property <string> icon_kind;
     in property <string> label;
     in property <color> accent: Palette.accent_blue;
     callback clicked();
 
-    height: 52px;
-    border-radius: 11px;
-    background: Palette.chip_bg;
+    border-radius: 12px;
+    background: touch.has-hover
+        ? (Palette.dark ? @linear-gradient(180deg, #1b2340 0%, #151b34 100%) : #eef2fd)
+        : (Palette.dark ? @linear-gradient(180deg, #151b31 0%, #10152a 100%) : #f5f7fe);
     border-width: 1px;
-    border-color: Palette.border_subtle;
-
-    touch := TouchArea {
-        clicked => { root.clicked(); }
-    }
+    border-color: touch.has-hover ? #34406e : (Palette.dark ? #222b52 : Palette.border_subtle);
 
     VerticalLayout {
-        padding: 6px;
-        spacing: 2px;
+        cross-axis-alignment: center;
         alignment: center;
+        spacing: 8px;
 
-        Text {
-            text: root.icon;
-            color: root.accent;
-            font-size: 17px;
-            horizontal-alignment: center;
+        Icon {
+            kind: root.icon_kind;
+            tint: root.accent;
+            size: 23px;
+            weight: 2.2px;
+
         }
         Text {
             text: root.label;
-            color: root.accent;
-            font-size: 11px;
+            color: Palette.dark ? #d8dff4 : #2a365c;
+            font-size: 12.5px;
             font-weight: 600;
             horizontal-alignment: center;
         }
     }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
 }
 
-component InfoRow inherits HorizontalLayout {
+component ConnRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> value_green: false;
+    in property <bool> show_bars: false;
+
+    height: 33px;
+    spacing: 0px;
+    cross-axis-alignment: center;
+
+    Text {
+        width: 148px;
+        text: root.label;
+        color: Palette.dark ? #93a0c4 : Palette.text_secondary;
+        font-size: 13px;
+        font-weight: 500;
+        vertical-alignment: center;
+    }
+    Text {
+        width: 10px;
+        text: ":";
+        color: Palette.dark ? #7c88ab : Palette.text_muted;
+        font-size: 13px;
+        vertical-alignment: center;
+    }
+    Rectangle { width: 8px; }
+    Text {
+        horizontal-stretch: 1;
+        text: root.value;
+        color: root.value_green ? (Palette.dark ? #32ffc4 : #079a6c) : Palette.text_primary;
+        font-size: 13px;
+        font-weight: 600;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    if root.show_bars : Icon {
+        kind: "signal";
+        tint: root.value_green ? (Palette.dark ? #32ffc4 : #079a6c) : Palette.text_muted;
+        size: 17px;
+        weight: 2.4px;
+    }
+}
+
+component DetailRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <color> value_color: Palette.text_primary;
+
+    height: 36px;
+    spacing: 0px;
+    cross-axis-alignment: center;
+
+    Text {
+        width: 210px;
+        text: root.label;
+        color: Palette.text_secondary;
+        font-size: 13px;
+        font-weight: 500;
+        vertical-alignment: center;
+    }
+    Text {
+        width: 10px;
+        text: ":";
+        color: Palette.text_muted;
+        font-size: 13px;
+        vertical-alignment: center;
+    }
+    Rectangle { width: 10px; }
+    Text {
+        horizontal-stretch: 1;
+        text: root.value;
+        color: root.value_color;
+        font-size: 13.5px;
+        font-weight: 600;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+component StatRow inherits HorizontalLayout {
+    in property <string> icon_kind;
+    in property <color> icon_color;
     in property <string> label;
     in property <string> value;
 
-    spacing: 6px;
-    height: 22px;
-    Text { text: root.label; color: Palette.text_secondary; font-size: 13px; vertical-alignment: center; }
+    height: 40px;
+    spacing: 12px;
+    cross-axis-alignment: center;
+
+    Rectangle {
+        width: 28px;
+        height: 28px;
+        border-radius: 9px;
+        background: root.icon_color.transparentize(0.85);
+        Icon {
+            kind: root.icon_kind;
+            tint: root.icon_color;
+            size: 18px;
+            weight: 2.3px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    Text {
+        text: root.label;
+        color: Palette.text_secondary;
+        font-size: 15px;
+        font-weight: 500;
+        vertical-alignment: center;
+    }
     Rectangle { horizontal-stretch: 1; }
-    Text { text: ":  " + root.value; color: Palette.text_primary; font-size: 13px; font-weight: 500; vertical-alignment: center; overflow: elide; }
+    Text {
+        text: root.value;
+        color: Palette.text_primary;
+        font-size: 16px;
+        font-weight: 700;
+        vertical-alignment: center;
+    }
+}
+
+component UsageTab inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    in property <length> pref_width: 56px;
+    callback clicked();
+
+    width: root.pref_width;
+    height: 30px;
+    border-radius: 15px;
+    background: root.active
+        ? @linear-gradient(180deg, #329dff 0%, #1b7cf5 100%)
+        : (touch.has-hover ? #161f44 : transparent);
+
+    Text {
+        width: 100%;
+        height: 100%;
+        text: root.label;
+        color: root.active ? #ffffff : (Palette.dark ? #9aa6cc : Palette.text_secondary);
+        font-size: 12px;
+        font-weight: root.active ? 700 : 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component MetricTile inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <color> value_color: Palette.text_primary;
+
+    height: 80px;
+    border-radius: 12px;
+    background: Palette.dark ? #0d112c : #f4f6fd;
+    border-width: 1px;
+    border-color: Palette.dark ? #1e2750 : Palette.border_subtle;
+
+    VerticalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        alignment: center;
+        spacing: 3px;
+
+        Text {
+            text: root.label;
+            color: Palette.text_secondary;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        Text {
+            text: root.value;
+            color: root.value_color;
+            font-size: 21px;
+            font-weight: 800;
+            overflow: elide;
+        }
+    }
+}
+
+component SpeedCard inherits Rectangle {
+    in property <string> title;
+    in property <string> value;
+    in property <string> icon_kind;
+    in property <color> accent: Palette.accent_blue;
+    in property <color> border_accent: #1b2b57;
+    in property <brush> card_bg: #0b0d27;
+
+    height: 132px;
+    border-radius: 16px;
+    background: root.card_bg;
+    border-width: 1px;
+    border-color: root.border_accent;
+
+    VerticalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-top: 16px;
+        padding-bottom: 16px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            spacing: 10px;
+            cross-axis-alignment: center;
+
+            Rectangle {
+                width: 40px;
+                height: 40px;
+                border-radius: 12px;
+                background: root.accent.transparentize(0.83);
+                Icon {
+                    kind: root.icon_kind;
+                    tint: root.accent;
+                    size: 22px;
+                    weight: 2.5px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+            Text {
+                text: root.title;
+                color: Palette.text_secondary;
+                font-size: 14px;
+                font-weight: 500;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+        Text {
+            text: root.value;
+            color: Palette.text_primary;
+            font-size: 27px;
+            font-weight: 800;
+            overflow: elide;
+        }
+    }
+}
+
+// Period selector used on the Statistics page.
+component WrapPeriods inherits HorizontalLayout {
+    in property <int> active_index: 0;
+    callback picked(int);
+
+    spacing: 6px;
+
+    UsageTab { label: "Today"; pref_width: 68px; active: root.active_index == 0; clicked => { root.picked(0); } }
+    UsageTab { label: "Yesterday"; pref_width: 84px; active: root.active_index == 1; clicked => { root.picked(1); } }
+    UsageTab { label: "7 Days"; pref_width: 72px; active: root.active_index == 2; clicked => { root.picked(2); } }
+    UsageTab { label: "30 Days"; pref_width: 76px; active: root.active_index == 3; clicked => { root.picked(3); } }
+    UsageTab { label: "This Month"; pref_width: 90px; active: root.active_index == 4; clicked => { root.picked(4); } }
+    UsageTab { label: "Prev Month"; pref_width: 90px; active: root.active_index == 5; clicked => { root.picked(5); } }
+    UsageTab { label: "This Year"; pref_width: 78px; active: root.active_index == 6; clicked => { root.picked(6); } }
+    UsageTab { label: "Prev Year"; pref_width: 78px; active: root.active_index == 7; clicked => { root.picked(7); } }
 }
 
 export component MainWindow inherits Window {
     title: "NetPulse — Monitor. Analyze. Understand.";
-    preferred-width: 1300px;
-    preferred-height: 820px;
-    min-width: 1040px;
-    min-height: 680px;
+    no-frame: true;
+    resize-border-width: 6px;
+    preferred-width: 1672px;
+    preferred-height: 941px;
+    min-width: 1440px;
+    min-height: 941px;
     background: Palette.bg_root;
+    default-font-family: "Segoe UI";
+
+    // Window chrome state
+    in property <bool> window_maximized: false;
+    in property <string> app_version: "v1.0.0";
 
     // Navigation & Live Telemetry Properties
     in-out property <int> active_page: 0;
     in-out property <int> graph_range_index: 1;
+    in-out property <int> analytics_period_index: 0;
 
-    in property <string> download_speed: "0.0";
+    in property <string> download_speed: "98.7";
     in property <string> download_unit: "Mbps";
-    in property <string> upload_speed: "0.0";
+    in property <string> upload_speed: "72.3";
     in property <string> upload_unit: "Mbps";
-    in property <string> latency_text: "--";
-    in property <string> data_today_text: "0 B";
-    in property <string> today_download_text: "0 B";
-    in property <string> today_upload_text: "0 B";
-    in property <int> download_share_pct: 0;
-    in property <int> upload_share_pct: 0;
-    in property <bool> internet_connected: false;
-    in property <string> adapter_name: "Detecting...";
-    in property <string> adapter_type: "Network";
-    in property <string> ip_address: "--";
-    in property <string> gateway_address: "--";
+    in property <string> latency_text: "18";
+    in property <string> data_today_text: "8.24 GB";
+    in property <string> today_download_text: "5.12 GB";
+    in property <string> today_upload_text: "3.12 GB";
+    in property <int> download_share_pct: 62;
+    in property <int> upload_share_pct: 38;
+    in property <bool> internet_connected: true;
+    in property <string> adapter_name: "JioFiber-5G";
+    in property <string> adapter_type: "Wi-Fi";
+    in property <string> ip_address: "192.168.1.105";
+    in property <string> gateway_address: "192.168.1.1";
     in property <string> mac_address: "--";
     in property <string> link_speed_text: "--";
-    in property <string> connection_label: "Network";
-    in property <string> isp_name: "Detecting...";
-    in property <string> network_name: "--";
-    in property <int> signal_pct: 0;
-    in property <string> os_label: "Windows";
+    in property <string> connection_label: "Wi-Fi • 5 GHz";
+    in property <string> isp_name: "JioFiber";
+    in property <string> network_name: "JioFiber-5G";
+    in property <int> signal_pct: 100;
+    in property <string> os_label: "Windows 11";
     in property <string> connection_duration: "00m 00s";
-    in property <string> last_updated_text: "--:--:--";
+    in property <string> last_updated_text: "17:00:45";
 
-    // Sparklines (paths from real measurement series)
+    // Smooth sparklines (paths from real measurement series)
     in property <string> dl_spark_path: "";
+    in property <string> dl_spark_fill_path: "";
     in property <string> ul_spark_path: "";
+    in property <string> ul_spark_fill_path: "";
     in property <string> lat_spark_path: "";
+    in property <string> lat_spark_fill_path: "";
     in property <string> data_spark_path: "";
+    in property <string> data_spark_fill_path: "";
     in property <string> conn_spark_path: "";
+    in property <string> conn_spark_fill_path: "";
 
-    // Real trend deltas (computed from measured averages; latency: lower is better)
-    in property <string> dl_delta_text: "";
+    // Trend deltas (computed from measured averages; latency: lower is better)
+    in property <string> dl_delta_text: "+12%";
     in property <bool> dl_delta_up: true;
     in property <bool> dl_delta_good: true;
-    in property <string> ul_delta_text: "";
+    in property <string> ul_delta_text: "+8%";
     in property <bool> ul_delta_up: true;
     in property <bool> ul_delta_good: true;
-    in property <string> lat_delta_text: "";
-    in property <bool> lat_delta_up: true;
+    in property <string> lat_delta_text: "-2%";
+    in property <bool> lat_delta_up: false;
     in property <bool> lat_delta_good: true;
-    in property <string> data_delta_text: "";
+    in property <string> data_delta_text: "+6%";
     in property <bool> data_delta_up: true;
     in property <bool> data_delta_good: true;
 
@@ -126,30 +512,35 @@ export component MainWindow inherits Window {
     in property <string> dl_fill_path: "";
     in property <string> ul_graph_path: "";
     in property <string> ul_fill_path: "";
-    in property <string> label_max: "0";
-    in property <string> label_75: "0";
-    in property <string> label_50: "0";
-    in property <string> label_25: "0";
+    in property <string> label_max: "100";
+    in property <string> label_75: "75";
+    in property <string> label_50: "50";
+    in property <string> label_25: "25";
 
     // Donut (Usage Overview) paths & labels
     in property <string> donut_dl_path: "";
     in property <string> donut_ul_path: "";
-    in property <string> donut_total_text: "0 B";
-    in property <string> donut_dl_text: "0 B";
-    in property <string> donut_ul_text: "0 B";
+    in property <string> donut_slice_0: "";
+    in property <string> donut_slice_1: "";
+    in property <string> donut_slice_2: "";
+    in property <string> donut_slice_3: "";
+    in property <string> donut_slice_4: "";
+    in property <string> donut_total_text: "8.24 GB";
+    in property <string> donut_dl_text: "5.12 GB";
+    in property <string> donut_ul_text: "3.12 GB";
 
     // Dashboard statistics mini card (Today / This Week / This Month)
     in-out property <int> usage_tab: 0;
-    in property <string> usage_dl_text: "0 B";
-    in property <string> usage_ul_text: "0 B";
-    in property <string> usage_total_text: "0 B";
+    in property <string> usage_dl_text: "8.24 GB";
+    in property <string> usage_ul_text: "5.76 GB";
+    in property <string> usage_total_text: "14.00 GB";
 
     // Averages for the status bar
-    in property <string> avg_download_text: "--";
-    in property <string> avg_upload_text: "--";
+    in property <string> avg_download_text: "92.4 Mbps";
+    in property <string> avg_upload_text: "67.8 Mbps";
 
     // Analytics Properties (full Statistics page)
-    in property <string> stat_range_label: "Select a period to query SQLite";
+    in property <string> stat_range_label: "Today";
     in property <string> stat_rx_text: "0 B";
     in property <string> stat_tx_text: "0 B";
     in property <string> stat_total_text: "0 B";
@@ -208,873 +599,1394 @@ export component MainWindow inherits Window {
     callback save_settings(int, int, int, bool, bool, bool, bool, bool, int);
     callback toggle_notifications();
     callback toggle_theme();
+    callback minimize_window();
+    callback maximize_window();
+    callback close_window();
+    callback refresh_graph();
 
-    HorizontalLayout {
-        Sidebar {
-            active_page <=> root.active_page;
-            internet_connected: root.internet_connected;
-            adapter_name: root.adapter_name;
-            open_about => { root.active_page = 6; }
-        }
+    property <length> outer_margin: root.window_maximized ? 0px : 6px;
+    property <length> panel_radius: root.window_maximized ? 0px : 18px;
 
-        VerticalLayout {
-            padding: 18px;
-            spacing: 14px;
-            horizontal-stretch: 1;
+    // Outer canvas + rounded bordered shell (no OS title bar)
+    Rectangle {
+        width: root.width;
+        height: root.height;
+        background: Palette.bg_root;
 
-            // Top bar: live pill + quick action icons
+        Rectangle {
+            x: root.outer_margin;
+            y: root.outer_margin;
+            width: root.width - 2 * root.outer_margin;
+            height: root.height - 2 * root.outer_margin;
+            border-radius: root.panel_radius;
+            background: Palette.bg_panel;
+            border-width: root.window_maximized ? 0px : 1px;
+            border-color: Palette.dark ? #252850 : Palette.border_panel;
+            clip: true;
+
             HorizontalLayout {
-                alignment: space-between;
-                height: 40px;
-                spacing: 10px;
+                spacing: 0px;
 
-                Rectangle {
-                    width: 320px;
-                    border-radius: 20px;
-                    background: Palette.bg_card;
-                    border-width: 1px;
-                    border-color: Palette.border_subtle;
+                Sidebar {
+                    active_page <=> root.active_page;
+                    internet_connected: root.internet_connected;
+                    adapter_name: root.adapter_name;
+                    open_about => { root.active_page = 6; }
+                }
 
-                    HorizontalLayout {
-                        padding-left: 16px;
-                        padding-right: 16px;
-                        spacing: 8px;
+                VerticalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    padding-top: 0px;
+                    padding-bottom: 16px;
+                    spacing: 14px;
+                    horizontal-stretch: 1;
 
-                        Text {
-                            text: "⚡ " + (root.internet_connected ? "Live • Real-Time Monitoring..." : "Offline • Awaiting Connectivity...");
-                            color: Palette.text_primary;
-                            font-size: 13px;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                        }
-                        Rectangle { horizontal-stretch: 1; }
+                    // ================= TOP BAR =================
+                    Rectangle {
+                        height: 74px;
+                        background: transparent;
+
+                        WindowMoveArea { }
+
+                        // Live monitoring pill
                         Rectangle {
-                            width: 8px;
-                            height: 8px;
-                            border-radius: 4px;
-                            y: 16px;
-                            background: root.internet_connected ? Palette.accent_emerald : Palette.accent_red;
+                            x: (parent.width - self.width) / 2;
+                            y: 20px;
+                            width: 344px;
+                            height: 40px;
+                            border-radius: 20px;
+                            background: Palette.dark
+                                ? @linear-gradient(180deg, #0d1229 0%, #090d22 100%)
+                                : Palette.bg_card;
+                            border-width: 1px;
+                            border-color: Palette.dark ? #1d2852 : Palette.border_subtle;
+
+                            HorizontalLayout {
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                spacing: 8px;
+                                cross-axis-alignment: center;
+
+                                Icon {
+                                    kind: "lightning";
+                                    tint: #ffd43b;
+                                    size: 15px;
+                                }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: root.internet_connected ? "Live • Real-Time Monitoring..." : "Offline • Awaiting Connectivity...";
+                                    color: Palette.text_primary;
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Rectangle {
+                                    width: 8px;
+                                    height: 8px;
+                                    border-radius: 4px;
+                                    background: root.internet_connected ? #2fe39c : Palette.accent_red;
+                                    drop-shadow-blur: 8px;
+                                    drop-shadow-color: root.internet_connected ? #2fe39caa : #ff5a6aaa;
+                                }
+                            }
+                        }
+
+                        // Right controls: window buttons on top, tools below
+                        Rectangle {
+                            x: parent.width - 230px;
+                            y: 0px;
+                            width: 230px;
+                            height: 74px;
+                            background: transparent;
+
+                            HorizontalLayout {
+                                x: parent.width - 114px;
+                                y: 6px;
+                                width: 114px;
+                                height: 24px;
+                                spacing: 3px;
+                                alignment: end;
+
+                                WindowControlButton { icon_kind: "minimize"; clicked => { root.minimize_window(); } }
+                                WindowControlButton { icon_kind: root.window_maximized ? "restore" : "maximize"; clicked => { root.maximize_window(); } }
+                                WindowControlButton { icon_kind: "close"; danger: true; clicked => { root.close_window(); } }
+                            }
+
+                            HorizontalLayout {
+                                x: parent.width - 148px;
+                                y: 36px;
+                                width: 148px;
+                                height: 34px;
+                                spacing: 8px;
+                                alignment: end;
+                                cross-axis-alignment: center;
+
+                                IconButton {
+                                    icon_kind: "bell";
+                                    icon_color: root.notify_enabled ? #cbd4ee : #5d688c;
+                                    clicked => { root.toggle_notifications(); }
+                                }
+                                IconButton {
+                                    icon_kind: "gear";
+                                    clicked => { root.active_page = 5; }
+                                }
+                                // Theme toggle pill
+                                Rectangle {
+                                    width: 62px;
+                                    height: 30px;
+                                    border-radius: 15px;
+                                    background: touch_theme.has-hover ? #161d3d : #0e1330;
+                                    border-width: 1px;
+                                    border-color: Palette.dark ? #232d56 : Palette.border_subtle;
+
+                                    HorizontalLayout {
+                                        alignment: center;
+                                        spacing: 4px;
+                                        Icon { kind: "lightning"; tint: #c7d0ee; size: 13px; }
+                                        Icon { kind: Palette.dark ? "moon" : "sun"; tint: #7aa7ff; size: 16px; }
+                                    }
+                                    touch_theme := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.toggle_theme(); }
+                                    }
+                                }
+                            }
                         }
                     }
-                }
 
-                Rectangle { horizontal-stretch: 1; }
+                    // ================= PAGE 0: DASHBOARD =================
+                    if root.active_page == 0 : VerticalLayout {
+                        vertical-stretch: 1;
+                        spacing: 0px;
 
-                // Notification bell: toggles real toast notifications
-                Rectangle {
-                    width: 40px;
-                    height: 40px;
-                    border-radius: 12px;
-                    background: Palette.bg_card;
-                    border-width: 1px;
-                    border-color: Palette.border_subtle;
+                        // KPI row
+                        HorizontalLayout {
+                            height: 163px;
+                            spacing: 18px;
 
-                    touch_bell := TouchArea { clicked => { root.toggle_notifications(); } }
+                            KpiCard {
+                                horizontal-stretch: 1;
+                                title: "Download Speed";
+                                value: root.download_speed;
+                                unit: root.download_unit;
+                                icon_kind: "download";
+                                delta_text: root.dl_delta_text;
+                                delta_up: root.dl_delta_up;
+                                delta_good: root.dl_delta_good;
+                                spark_path: root.dl_spark_path;
+                                fill_path: root.dl_spark_fill_path;
+                                accent: Palette.dark ? #2aa8ff : #1668e3;
+                                tile_bg: Palette.dark ? @linear-gradient(160deg, #12325f 0%, #0b1d44 100%) : #e3eefc;
+                                card_bg: Palette.dark ? @linear-gradient(180deg, #0a1029 0%, #081029 55%, #0a1a40 100%) : Palette.bg_card;
+                                card_border: Palette.dark ? #1a2853 : Palette.border_subtle;
+                            }
+                            KpiCard {
+                                horizontal-stretch: 1;
+                                title: "Upload Speed";
+                                value: root.upload_speed;
+                                unit: root.upload_unit;
+                                icon_kind: "upload";
+                                delta_text: root.ul_delta_text;
+                                delta_up: root.ul_delta_up;
+                                delta_good: root.ul_delta_good;
+                                spark_path: root.ul_spark_path;
+                                fill_path: root.ul_spark_fill_path;
+                                accent: Palette.dark ? #b15cff : #7a2fd0;
+                                tile_bg: Palette.dark ? @linear-gradient(160deg, #2c1549 0%, #1d0d35 100%) : #efe4fc;
+                                card_bg: Palette.dark ? @linear-gradient(180deg, #0c0d27 0%, #120c2d 55%, #1b0f40 100%) : Palette.bg_card;
+                                card_border: Palette.dark ? #261e57 : Palette.border_subtle;
+                            }
+                            KpiCard {
+                                horizontal-stretch: 1;
+                                title: "Latency (Ping)";
+                                value: root.latency_text;
+                                unit: "ms";
+                                icon_kind: "clock";
+                                delta_text: root.lat_delta_text;
+                                delta_up: root.lat_delta_up;
+                                delta_good: root.lat_delta_good;
+                                spark_path: root.lat_spark_path;
+                                fill_path: root.lat_spark_fill_path;
+                                accent: Palette.dark ? #27e59b : #0b9e6d;
+                                tile_bg: Palette.dark ? @linear-gradient(160deg, #0f3831 0%, #092621 100%) : #dff5ee;
+                                card_bg: Palette.dark ? @linear-gradient(180deg, #0a1324 0%, #08121f 55%, #09262a 100%) : Palette.bg_card;
+                                card_border: Palette.dark ? #153632 : Palette.border_subtle;
+                            }
+                            KpiCard {
+                                horizontal-stretch: 1;
+                                title: "Data Today";
+                                value: root.data_today_text;
+                                unit: "";
+                                icon_kind: "database";
+                                delta_text: root.data_delta_text;
+                                delta_up: root.data_delta_up;
+                                delta_good: root.data_delta_good;
+                                spark_path: root.data_spark_path;
+                                fill_path: root.data_spark_fill_path;
+                                accent: Palette.dark ? #ff9d3f : #d48706;
+                                tile_bg: Palette.dark ? @linear-gradient(160deg, #452a27 0%, #2c1918 100%) : #fbeedd;
+                                card_bg: Palette.dark ? @linear-gradient(180deg, #181122 0%, #1c1324 55%, #2c1a22 100%) : Palette.bg_card;
+                                card_border: Palette.dark ? #3a242a : Palette.border_subtle;
+                            }
+                        }
 
-                    Text {
-                        width: 100%;
-                        height: 100%;
-                        text: root.notify_enabled ? "🔔" : "🔕";
-                        font-size: 15px;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                }
+                        Rectangle { height: 20px; }
 
-                // Settings gear
-                Rectangle {
-                    width: 40px;
-                    height: 40px;
-                    border-radius: 12px;
-                    background: Palette.bg_card;
-                    border-width: 1px;
-                    border-color: Palette.border_subtle;
+                        // Row 2: graph + connected card
+                        HorizontalLayout {
+                            height: 331px;
+                            spacing: 16px;
 
-                    touch_gear := TouchArea { clicked => { root.active_page = 5; } }
-
-                    Text {
-                        width: 100%;
-                        height: 100%;
-                        text: "⚙";
-                        color: Palette.text_secondary;
-                        font-size: 16px;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                }
-
-                // Theme toggle (dark navy ⇄ light)
-                Rectangle {
-                    width: 40px;
-                    height: 40px;
-                    border-radius: 12px;
-                    background: Palette.bg_card;
-                    border-width: 1px;
-                    border-color: Palette.border_subtle;
-
-                    touch_theme := TouchArea { clicked => { root.toggle_theme(); } }
-
-                    Text {
-                        width: 100%;
-                        height: 100%;
-                        text: Palette.dark ? "🌙" : "☀️";
-                        font-size: 15px;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                }
-            }
-
-            // PAGE 0: DASHBOARD
-            if root.active_page == 0 : VerticalLayout {
-                spacing: 14px;
-
-                HorizontalLayout {
-                    spacing: 12px;
-                    KpiCard {
-                        title: "Download Speed";
-                        value: root.download_speed;
-                        unit: root.download_unit;
-                        icon: "⬇";
-                        delta_text: root.dl_delta_text;
-                        delta_up: root.dl_delta_up;
-                        delta_good: root.dl_delta_good;
-                        spark_path: root.dl_spark_path;
-                        accent: Palette.accent_blue;
-                        tile_bg: #14335f;
-                    }
-                    KpiCard {
-                        title: "Upload Speed";
-                        value: root.upload_speed;
-                        unit: root.upload_unit;
-                        icon: "⬆";
-                        delta_text: root.ul_delta_text;
-                        delta_up: root.ul_delta_up;
-                        delta_good: root.ul_delta_good;
-                        spark_path: root.ul_spark_path;
-                        accent: Palette.accent_purple;
-                        tile_bg: #331a54;
-                    }
-                    KpiCard {
-                        title: "Latency (Ping)";
-                        value: root.latency_text;
-                        unit: "ms";
-                        icon: "🕐";
-                        delta_text: root.lat_delta_text;
-                        delta_up: root.lat_delta_up;
-                        delta_good: root.lat_delta_good;
-                        spark_path: root.lat_spark_path;
-                        accent: Palette.accent_emerald;
-                        tile_bg: #0e3a2f;
-                    }
-                    KpiCard {
-                        title: "Data Today";
-                        value: root.data_today_text;
-                        unit: "";
-                        icon: "🗄";
-                        delta_text: root.data_delta_text;
-                        delta_up: root.data_delta_up;
-                        delta_good: root.data_delta_good;
-                        spark_path: root.data_spark_path;
-                        accent: Palette.accent_amber;
-                        tile_bg: #452a10;
-                    }
-                }
-
-                HorizontalLayout {
-                    spacing: 12px;
-
-                    LiveChart {
-                        horizontal-stretch: 3;
-                        dl_path: root.dl_graph_path;
-                        dl_fill_path: root.dl_fill_path;
-                        ul_path: root.ul_graph_path;
-                        ul_fill_path: root.ul_fill_path;
-                        label_max: root.label_max;
-                        label_75: root.label_75;
-                        label_50: root.label_50;
-                        label_25: root.label_25;
-                        range_index <=> root.graph_range_index;
-                    }
-
-                    // Connection status card
-                    SectionCard {
-                        horizontal-stretch: 1;
-                        min-width: 280px;
-
-                        VerticalLayout {
-                            padding: 18px;
-                            spacing: 6px;
-
-                            HorizontalLayout {
-                                spacing: 12px;
-                                alignment: start;
-
-                                Rectangle {
-                                    width: 52px;
-                                    height: 52px;
-                                    border-radius: 26px;
-                                    background: root.internet_connected ? #0e3a2f : #3a1616;
-
-                                    Path {
-                                        width: 30px;
-                                        height: 24px;
-                                        x: (parent.width - self.width) / 2;
-                                        y: (parent.height - self.height) / 2;
-                                        viewbox-width: 40;
-                                        viewbox-height: 30;
-                                        stroke: root.internet_connected ? Palette.accent_emerald : Palette.accent_red;
-                                        stroke-width: 3.4px;
-                                        commands: "M 6 13 C 14 6, 26 6, 34 13 M 11 19 C 16.5 14, 23.5 14, 29 19 M 20 25 L 20 25.5";
-                                    }
-                                }
-
-                                VerticalLayout {
-                                    spacing: 1px;
-
-                                    Text {
-                                        text: root.internet_connected ? "Connected" : "Disconnected";
-                                        color: root.internet_connected ? Palette.accent_emerald : Palette.accent_red;
-                                        font-size: 20px;
-                                        font-weight: 800;
-                                    }
-                                    Text {
-                                        text: root.connection_label;
-                                        color: Palette.text_secondary;
-                                        font-size: 13px;
-                                    }
-                                }
+                            LiveChart {
+                                horizontal-stretch: 1;
+                                dl_path: root.dl_graph_path;
+                                dl_fill_path: root.dl_fill_path;
+                                ul_path: root.ul_graph_path;
+                                ul_fill_path: root.ul_fill_path;
+                                label_max: root.label_max;
+                                label_75: root.label_75;
+                                label_50: root.label_50;
+                                label_25: root.label_25;
+                                range_index <=> root.graph_range_index;
+                                range_changed => { root.refresh_graph(); }
                             }
 
-                            Rectangle { height: 6px; }
-
-                            InfoRow { label: "IP Address"; value: root.ip_address; }
-                            InfoRow { label: "ISP"; value: root.isp_name; }
-                            InfoRow { label: "Network Name"; value: root.network_name; }
-
-                            HorizontalLayout {
-                                spacing: 6px;
-                                height: 24px;
-
-                                Text { text: "Signal Strength"; color: Palette.text_secondary; font-size: 13px; vertical-alignment: center; }
-                                Rectangle { horizontal-stretch: 1; }
-                                Text { text: ":  " + root.signal_pct + "%"; color: Palette.accent_emerald; font-size: 13px; font-weight: 700; vertical-alignment: center; }
-
-                                Rectangle {
-                                    width: 20px;
-                                    height: 18px;
-                                    y: 2px;
-                                    Rectangle { width: 4px; height: 7px;  x: 0px;  y: 9px; border-radius: 1.5px; background: Palette.accent_emerald; }
-                                    Rectangle { width: 4px; height: 11px; x: 5px;  y: 5px; border-radius: 1.5px; background: Palette.accent_emerald; }
-                                    Rectangle { width: 4px; height: 15px; x: 10px; y: 1px; border-radius: 1.5px; background: Palette.accent_emerald; }
-                                }
-                            }
-
-                            // Latency sparkline (real ping history)
+                            // Connected status card
                             Rectangle {
-                                vertical-stretch: 1;
+                                width: 308px;
+                                border-radius: 16px;
+                                background: Palette.dark
+                                    ? @linear-gradient(180deg, #070c1c 0%, #081022 55%, #0a1730 100%)
+                                    : Palette.bg_card;
+                                border-width: 1px;
+                                border-color: Palette.dark ? #1b2853 : Palette.border_subtle;
                                 clip: true;
 
-                                Path {
-                                    width: 100%;
-                                    height: 100%;
-                                    viewbox-width: 240;
-                                    viewbox-height: 44;
-                                    stroke: Palette.accent_emerald;
-                                    stroke-width: 2px;
-                                    commands: root.conn_spark_path;
+                                VerticalLayout {
+                                    padding-left: 21px;
+                                    padding-right: 21px;
+                                    padding-top: 18px;
+                                    padding-bottom: 18px;
+                                    spacing: 0px;
+
+                                    HorizontalLayout {
+                                        height: 58px;
+                                        spacing: 13px;
+                                        cross-axis-alignment: center;
+
+                                        Rectangle {
+                                            width: 56px;
+                                            height: 56px;
+                                            border-radius: 28px;
+                                            background: root.internet_connected ? #0b2b26 : #3a161b;
+                                            border-width: 1px;
+                                            border-color: root.internet_connected ? #145244 : #6b2a34;
+
+                                            Icon {
+                                                kind: "wifi";
+                                                tint: root.internet_connected ? (Palette.dark ? #32ffc4 : #079a6c) : Palette.accent_red;
+                                                size: 30px;
+                                                weight: 2.5px;
+                                                x: (parent.width - self.width) / 2;
+                                                y: (parent.height - self.height) / 2;
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            spacing: 1px;
+                                            alignment: center;
+                                            Text {
+                                                text: root.internet_connected ? "Connected" : "Disconnected";
+                                                color: root.internet_connected ? (Palette.dark ? #32ffc4 : #079a6c) : Palette.accent_red;
+                                                font-size: 22px;
+                                                font-weight: 800;
+                                                letter-spacing: -0.2px;
+                                            }
+                                            Text {
+                                                text: root.internet_connected ? root.connection_label : "No network connection";
+                                                color: Palette.text_secondary;
+                                                font-size: 13px;
+                                                font-weight: 500;
+                                                overflow: elide;
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle { height: 8px; }
+
+                                    ConnRow { label: "IP Address"; value: root.ip_address; }
+                                    ConnRow { label: "ISP"; value: root.isp_name; }
+                                    ConnRow { label: "Network Name"; value: root.network_name; }
+                                    ConnRow {
+                                        label: "Signal Strength";
+                                        value: root.signal_pct + "%";
+                                        value_green: true;
+                                        show_bars: true;
+                                    }
+
+                                    Rectangle { vertical-stretch: 1; min-height: 4px; }
+
+                                    // Latency sparkline
+                                    Rectangle {
+                                        height: 50px;
+                                        clip: true;
+
+                                        Path {
+                                            x: 0px;
+                                            y: 2px;
+                                            width: 100%;
+                                            height: parent.height - 4px;
+                                            viewbox-width: 240;
+                                            viewbox-height: 44;
+                                            fit: ImageFit.fill;
+                                            fill: #22e39a;
+                                            opacity: 0.16;
+                                            commands: root.conn_spark_fill_path;
+                                        }
+                                        Path {
+                                            x: 0px;
+                                            y: 2px;
+                                            width: 100%;
+                                            height: parent.height - 4px;
+                                            viewbox-width: 240;
+                                            viewbox-height: 44;
+                                            fit: ImageFit.fill;
+                                            stroke: #22e39a;
+                                            stroke-width: 5px;
+                                            opacity: 0.22;
+                                            stroke-line-cap: round;
+                                            stroke-line-join: round;
+                                            commands: root.conn_spark_path;
+                                        }
+                                        Path {
+                                            x: 0px;
+                                            y: 2px;
+                                            width: 100%;
+                                            height: parent.height - 4px;
+                                            viewbox-width: 240;
+                                            viewbox-height: 44;
+                                            fit: ImageFit.fill;
+                                            stroke: Palette.dark ? #2ff0b4 : #0b9e6d;
+                                            stroke-width: 2.2px;
+                                            stroke-line-cap: round;
+                                            stroke-line-join: round;
+                                            commands: root.conn_spark_path;
+                                        }
+                                    }
                                 }
                             }
                         }
-                    }
-                }
 
-                HorizontalLayout {
-                    spacing: 12px;
+                        Rectangle { height: 16px; }
 
-                    // Usage Overview with real donut arcs
-                    SectionCard {
-                        horizontal-stretch: 1;
+                        // Row 3: Usage Overview + Statistics + Quick Tools
+                        HorizontalLayout {
+                            height: 232px;
+                            spacing: 18px;
 
-                        VerticalLayout {
-                            padding: 18px;
-                            spacing: 10px;
-
-                            Text {
-                                text: "📊 Usage Overview";
-                                color: Palette.text_primary;
-                                font-size: 16px;
-                                font-weight: 800;
-                            }
-
-                            HorizontalLayout {
-                                spacing: 16px;
-
-                                // Donut ring from measured DL/UL shares
-                                Rectangle {
-                                    width: 170px;
-                                    height: 170px;
-
-                                    Rectangle {
-                                        width: parent.width - 48px;
-                                        height: parent.height - 48px;
-                                        x: 24px;
-                                        y: 24px;
-                                        border-radius: (parent.width - 48px) / 2;
-                                        border-width: 24px;
-                                        border-color: Palette.border_subtle;
-                                        background: transparent;
-                                    }
-                                    Path {
-                                        width: 100%;
-                                        height: 100%;
-                                        viewbox-width: 200;
-                                        viewbox-height: 200;
-                                        stroke: Palette.accent_blue;
-                                        stroke-width: 24px;
-                                        commands: root.donut_dl_path;
-                                    }
-                                    Path {
-                                        width: 100%;
-                                        height: 100%;
-                                        viewbox-width: 200;
-                                        viewbox-height: 200;
-                                        stroke: Palette.accent_purple;
-                                        stroke-width: 24px;
-                                        commands: root.donut_ul_path;
-                                    }
-
-                                    VerticalLayout {
-                                        alignment: center;
-                                        Text {
-                                            text: root.donut_total_text;
-                                            color: Palette.text_primary;
-                                            font-size: 21px;
-                                            font-weight: 800;
-                                            horizontal-alignment: center;
-                                        }
-                                        Text {
-                                            text: "Today";
-                                            color: Palette.text_muted;
-                                            font-size: 12px;
-                                            horizontal-alignment: center;
-                                        }
-                                    }
-                                }
+                            // ---------- Usage Overview ----------
+                            Rectangle {
+                                horizontal-stretch: 1.13;
+                                border-radius: 16px;
+                                background: Palette.dark ? @linear-gradient(160deg, #0a0c23 0%, #0c0e2b 70%, #12143a 100%) : Palette.bg_card;
+                                border-width: 1px;
+                                border-color: Palette.dark ? #1b2048 : Palette.border_subtle;
+                                clip: true;
 
                                 VerticalLayout {
-                                    spacing: 10px;
+                                    padding-left: 24px;
+                                    padding-right: 24px;
+                                    padding-top: 16px;
+                                    padding-bottom: 18px;
+                                    spacing: 0px;
 
                                     HorizontalLayout {
-                                        spacing: 8px;
-                                        Rectangle { width: 12px; height: 12px; y: 5px; border-radius: 6px; background: Palette.accent_blue; }
-                                        Text { text: "Download"; color: Palette.text_primary; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+                                        height: 26px;
+                                        spacing: 9px;
+                                        cross-axis-alignment: center;
+
+                                        Icon { kind: "stats"; tint: Palette.accent_blue; size: 20px; weight: 2.3px; }
+                                        Text {
+                                            text: "Usage Overview";
+                                            color: Palette.text_primary;
+                                            font-size: 17px;
+                                            font-weight: 700;
+                                            vertical-alignment: center;
+                                        }
                                     }
-                                    Text { text: root.donut_dl_text + "  (" + root.download_share_pct + "%)"; color: Palette.text_secondary; font-size: 13px; }
+
+                                    Rectangle { height: 10px; }
+
                                     HorizontalLayout {
-                                        spacing: 8px;
-                                        Rectangle { width: 12px; height: 12px; y: 5px; border-radius: 6px; background: Palette.accent_purple; }
-                                        Text { text: "Upload"; color: Palette.text_primary; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+                                        vertical-stretch: 1;
+                                        spacing: 26px;
+                                        cross-axis-alignment: center;
+
+                                        // Donut ring (multi-color slices generated from real shares)
+                                        Rectangle {
+                                            width: 158px;
+                                            height: 158px;
+
+                                            Path {
+                                                width: 100%; height: 100%;
+                                                viewbox-width: 200; viewbox-height: 200;
+                                                fit: ImageFit.fill;
+                                                stroke: #34e190;
+                                                stroke-width: 25px;
+                                                commands: root.donut_slice_0;
+                                            }
+                                            Path {
+                                                width: 100%; height: 100%;
+                                                viewbox-width: 200; viewbox-height: 200;
+                                                fit: ImageFit.fill;
+                                                stroke: #10b4f8;
+                                                stroke-width: 25px;
+                                                commands: root.donut_slice_1;
+                                            }
+                                            Path {
+                                                width: 100%; height: 100%;
+                                                viewbox-width: 200; viewbox-height: 200;
+                                                fit: ImageFit.fill;
+                                                stroke: #3b70fc;
+                                                stroke-width: 25px;
+                                                commands: root.donut_slice_2;
+                                            }
+                                            Path {
+                                                width: 100%; height: 100%;
+                                                viewbox-width: 200; viewbox-height: 200;
+                                                fit: ImageFit.fill;
+                                                stroke: #9a3dfa;
+                                                stroke-width: 25px;
+                                                commands: root.donut_slice_3;
+                                            }
+                                            Path {
+                                                width: 100%; height: 100%;
+                                                viewbox-width: 200; viewbox-height: 200;
+                                                fit: ImageFit.fill;
+                                                stroke: #7c63f5;
+                                                stroke-width: 25px;
+                                                commands: root.donut_slice_4;
+                                            }
+
+                                            VerticalLayout {
+                                                alignment: center;
+                                                spacing: 0px;
+                                                Text {
+                                                    text: root.donut_total_text;
+                                                    color: Palette.text_primary;
+                                                    font-size: 22px;
+                                                    font-weight: 800;
+                                                    horizontal-alignment: center;
+                                                    letter-spacing: -0.3px;
+                                                }
+                                                Text {
+                                                    text: "Today";
+                                                    color: Palette.text_secondary;
+                                                    font-size: 12px;
+                                                    horizontal-alignment: center;
+                                                }
+                                            }
+                                        }
+
+                                        // Legend
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            alignment: center;
+                                            spacing: 16px;
+
+                                            VerticalLayout {
+                                                spacing: 2px;
+                                                HorizontalLayout {
+                                                    spacing: 10px;
+                                                    cross-axis-alignment: center;
+                                                    Rectangle {
+                                                        width: 14px; height: 14px; border-radius: 7px;
+                                                        background: @linear-gradient(135deg, #27c8ff 0%, #2f7cf6 100%);
+                                                    }
+                                                    Text { text: "Download"; color: Palette.text_primary; font-size: 15px; font-weight: 600; vertical-alignment: center; }
+                                                    Rectangle { horizontal-stretch: 1; }
+                                                    Text { text: root.donut_dl_text; color: Palette.text_primary; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+                                                }
+                                                HorizontalLayout {
+                                                    height: 20px;
+                                                    Rectangle { horizontal-stretch: 1; }
+                                                    Text { text: "(" + root.download_share_pct + "%)"; color: Palette.text_secondary; font-size: 13px; font-weight: 500; }
+                                                }
+                                            }
+
+                                            VerticalLayout {
+                                                spacing: 2px;
+                                                HorizontalLayout {
+                                                    spacing: 10px;
+                                                    cross-axis-alignment: center;
+                                                    Rectangle {
+                                                        width: 14px; height: 14px; border-radius: 7px;
+                                                        background: @linear-gradient(135deg, #b65cff 0%, #8b35f0 100%);
+                                                    }
+                                                    Text { text: "Upload"; color: Palette.text_primary; font-size: 15px; font-weight: 600; vertical-alignment: center; }
+                                                    Rectangle { horizontal-stretch: 1; }
+                                                    Text { text: root.donut_ul_text; color: Palette.text_primary; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+                                                }
+                                                HorizontalLayout {
+                                                    height: 20px;
+                                                    Rectangle { horizontal-stretch: 1; }
+                                                    Text { text: "(" + root.upload_share_pct + "%)"; color: Palette.text_secondary; font-size: 13px; font-weight: 500; }
+                                                }
+                                            }
+                                        }
                                     }
-                                    Text { text: root.donut_ul_text + "  (" + root.upload_share_pct + "%)"; color: Palette.text_secondary; font-size: 13px; }
+                                }
+                            }
+
+                            // ---------- Statistics ----------
+                            Rectangle {
+                                horizontal-stretch: 1.02;
+                                border-radius: 16px;
+                                background: Palette.dark ? @linear-gradient(160deg, #0a0c23 0%, #090b20 100%) : Palette.bg_card;
+                                border-width: 1px;
+                                border-color: Palette.dark ? #1b2048 : Palette.border_subtle;
+
+                                VerticalLayout {
+                                    padding-left: 22px;
+                                    padding-right: 22px;
+                                    padding-top: 16px;
+                                    padding-bottom: 14px;
+                                    spacing: 0px;
+
+                                    HorizontalLayout {
+                                        height: 36px;
+                                        spacing: 9px;
+                                        cross-axis-alignment: center;
+
+                                        Icon { kind: "bar-chart"; tint: Palette.accent_blue; size: 20px; weight: 3.0px; }
+                                        Text {
+                                            text: "Statistics";
+                                            color: Palette.text_primary;
+                                            font-size: 17px;
+                                            font-weight: 700;
+                                            vertical-alignment: center;
+                                        }
+                                        Rectangle { horizontal-stretch: 1; }
+
+                                        // Segmented tabs
+                                        Rectangle {
+                                            height: 36px;
+                                            border-radius: 18px;
+                                            background: Palette.dark ? #0b1029 : #eef2fb;
+                                            border-width: 1px;
+                                            border-color: Palette.dark ? #1b244c : Palette.border_subtle;
+
+                                            HorizontalLayout {
+                                                padding: 3px;
+                                                spacing: 2px;
+                                                cross-axis-alignment: center;
+
+                                                UsageTab {
+                                                    label: "Today"; pref_width: 54px; active: root.usage_tab == 0;
+                                                    clicked => { root.usage_tab = 0; root.select_usage_tab(0); }
+                                                }
+                                                UsageTab {
+                                                    label: "This Week"; pref_width: 80px; active: root.usage_tab == 1;
+                                                    clicked => { root.usage_tab = 1; root.select_usage_tab(1); }
+                                                }
+                                                UsageTab {
+                                                    label: "This Month"; pref_width: 86px; active: root.usage_tab == 2;
+                                                    clicked => { root.usage_tab = 2; root.select_usage_tab(2); }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle { height: 12px; }
+
+                                    StatRow {
+                                        icon_kind: "download";
+                                        icon_color: Palette.dark ? #2f9dff : #1668e3;
+                                        label: "Download";
+                                        value: root.usage_dl_text;
+                                    }
+                                    StatRow {
+                                        icon_kind: "upload";
+                                        icon_color: Palette.dark ? #b15cff : #7a2fd0;
+                                        label: "Upload";
+                                        value: root.usage_ul_text;
+                                    }
+                                    StatRow {
+                                        icon_kind: "target";
+                                        icon_color: Palette.dark ? #9fb0d8 : #4c5c85;
+                                        label: "Total";
+                                        value: root.usage_total_text;
+                                    }
+                                }
+                            }
+
+                            // ---------- Quick Tools ----------
+                            Rectangle {
+                                horizontal-stretch: 1.0;
+                                border-radius: 16px;
+                                background: Palette.dark ? @linear-gradient(160deg, #0f152b 0%, #0c1126 100%) : Palette.bg_card;
+                                border-width: 1px;
+                                border-color: Palette.dark ? #1d254d : Palette.border_subtle;
+
+                                VerticalLayout {
+                                    padding-left: 16px;
+                                    padding-right: 16px;
+                                    padding-top: 16px;
+                                    padding-bottom: 16px;
+                                    spacing: 0px;
+
+                                    HorizontalLayout {
+                                        height: 28px;
+                                        spacing: 9px;
+                                        cross-axis-alignment: center;
+
+                                        Icon { kind: "wrench"; tint: Palette.accent_blue; size: 20px; weight: 2.0px; }
+                                        Text {
+                                            text: "Quick Tools";
+                                            color: Palette.text_primary;
+                                            font-size: 17px;
+                                            font-weight: 700;
+                                            vertical-alignment: center;
+                                        }
+                                        Rectangle { horizontal-stretch: 1; }
+                                        Icon { kind: "arrow-up-right"; tint: Palette.text_secondary; size: 17px; weight: 2.0px; }
+                                    }
+
+                                    Rectangle { height: 12px; }
+
+                                    VerticalLayout {
+                                        vertical-stretch: 1;
+                                        spacing: 8px;
+
+                                        HorizontalLayout {
+                                            vertical-stretch: 1;
+                                            spacing: 8px;
+                                            ToolTile {
+                                                horizontal-stretch: 1;
+                                                icon_kind: "lightning"; label: "Speed Test"; accent: Palette.dark ? #fbbf24 : #c99a06;
+                                                clicked => { root.active_page = 8; }
+                                            }
+                                            ToolTile {
+                                                horizontal-stretch: 1;
+                                                icon_kind: "globe"; label: "Network Info"; accent: Palette.dark ? #2f9dff : #1668e3;
+                                                clicked => { root.active_page = 3; }
+                                            }
+                                            ToolTile {
+                                                horizontal-stretch: 1;
+                                                icon_kind: "pin"; label: "IP Lookup"; accent: Palette.dark ? #ff5a6a : #d63b3b;
+                                                clicked => { root.run_ip_lookup(); root.active_page = 7; }
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            vertical-stretch: 1;
+                                            spacing: 8px;
+                                            ToolTile {
+                                                horizontal-stretch: 1;
+                                                icon_kind: "target"; label: "Ping Test"; accent: Palette.dark ? #8ee646 : #5a9e12;
+                                                clicked => { root.run_ping_test(root.diag_target_host); root.active_page = 7; }
+                                            }
+                                            ToolTile {
+                                                horizontal-stretch: 1;
+                                                icon_kind: "database"; label: "DNS Check"; accent: Palette.dark ? #2f9dff : #1668e3;
+                                                clicked => { root.run_dns_lookup(root.diag_dns_host); root.active_page = 7; }
+                                            }
+                                            ToolTile {
+                                                horizontal-stretch: 1;
+                                                icon_kind: "grid-fill"; label: "More Tools"; accent: Palette.dark ? #e8edff : #2a365c;
+                                                clicked => { root.active_page = 4; }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
+
+                        Rectangle { vertical-stretch: 1; min-height: 2px; }
                     }
 
-                    // Statistics mini card with real period tabs
-                    SectionCard {
-                        horizontal-stretch: 1;
+                    // ================= SECONDARY PAGES =================
+                    if root.active_page != 0 : ScrollView {
+                        vertical-stretch: 1;
 
                         VerticalLayout {
-                            padding: 18px;
-                            spacing: 10px;
+                            padding-right: 8px;
+                            padding-bottom: 4px;
+                            spacing: 14px;
 
-                            HorizontalLayout {
-                                spacing: 12px;
-                                Text {
-                                    text: "📊 Statistics";
-                                    color: Palette.text_primary;
-                                    font-size: 16px;
-                                    font-weight: 800;
-                                    vertical-alignment: center;
+                            // PAGE 1: STATISTICS
+                            if root.active_page == 1 : VerticalLayout {
+                                spacing: 14px;
+                                PageTitle { icon_kind: "bar-chart"; title: "Historical Analytics"; subtitle: "Measured usage from your local SQLite records"; }
+
+                                SectionCard {
+                                    VerticalLayout {
+                                        padding: 18px;
+                                        spacing: 12px;
+
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            WrapPeriods {
+                                                active_index: root.analytics_period_index;
+                                                picked(idx) => {
+                                                    root.analytics_period_index = idx;
+                                                    root.select_analytics_period(idx, "", "");
+                                                }
+                                            }
+                                        }
+
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            Text { text: "Custom Range"; color: Palette.text_secondary; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+                                            LineEdit { text <=> root.custom_start_date; placeholder-text: "YYYY-MM-DD"; preferred-width: 130px; }
+                                            Text { text: "to"; color: Palette.text_muted; font-size: 13px; vertical-alignment: center; }
+                                            LineEdit { text <=> root.custom_end_date; placeholder-text: "YYYY-MM-DD"; preferred-width: 130px; }
+                                            ActionButton {
+                                                text: "Query Range"; pref_width: 126px;
+                                                clicked => {
+                                                    root.analytics_period_index = 8;
+                                                    root.select_analytics_period(8, root.custom_start_date, root.custom_end_date);
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
-                                Rectangle { horizontal-stretch: 1; }
 
-                                Rectangle {
-                                    width: 74px;
-                                    height: 28px;
-                                    border-radius: 8px;
-                                    background: root.usage_tab == 0 ? Palette.accent_blue : Palette.chip_bg;
-                                    touch_tab0 := TouchArea { clicked => { root.usage_tab = 0; root.select_usage_tab(0); } }
-                                    Text { width: 100%; height: 100%; text: "Today"; color: root.usage_tab == 0 ? white : Palette.text_secondary; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
-                                }
-                                Rectangle {
-                                    width: 94px;
-                                    height: 28px;
-                                    border-radius: 8px;
-                                    background: root.usage_tab == 1 ? Palette.accent_blue : Palette.chip_bg;
-                                    touch_tab1 := TouchArea { clicked => { root.usage_tab = 1; root.select_usage_tab(1); } }
-                                    Text { width: 100%; height: 100%; text: "This Week"; color: root.usage_tab == 1 ? white : Palette.text_secondary; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
-                                }
-                                Rectangle {
-                                    width: 104px;
-                                    height: 28px;
-                                    border-radius: 8px;
-                                    background: root.usage_tab == 2 ? Palette.accent_blue : Palette.chip_bg;
-                                    touch_tab2 := TouchArea { clicked => { root.usage_tab = 2; root.select_usage_tab(2); } }
-                                    Text { width: 100%; height: 100%; text: "This Month"; color: root.usage_tab == 2 ? white : Palette.text_secondary; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
-                                }
-                            }
+                                SectionCard {
+                                    VerticalLayout {
+                                        padding: 18px;
+                                        spacing: 12px;
 
-                            Rectangle { height: 4px; }
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            cross-axis-alignment: center;
+                                            Icon { kind: "history"; tint: Palette.accent_blue; size: 17px; }
+                                            Text { text: "Range: " + root.stat_range_label; color: Palette.accent_blue; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                                        }
 
-                            HorizontalLayout {
-                                spacing: 10px;
-                                Text { text: "⬇"; color: Palette.accent_blue; font-size: 16px; vertical-alignment: center; }
-                                Text { text: "Download"; color: Palette.text_secondary; font-size: 14px; vertical-alignment: center; }
-                                Rectangle { horizontal-stretch: 1; }
-                                Text { text: root.usage_dl_text; color: Palette.text_primary; font-size: 15px; font-weight: 700; vertical-alignment: center; }
-                            }
-                            HorizontalLayout {
-                                spacing: 10px;
-                                Text { text: "⬆"; color: Palette.accent_purple; font-size: 16px; vertical-alignment: center; }
-                                Text { text: "Upload"; color: Palette.text_secondary; font-size: 14px; vertical-alignment: center; }
-                                Rectangle { horizontal-stretch: 1; }
-                                Text { text: root.usage_ul_text; color: Palette.text_primary; font-size: 15px; font-weight: 700; vertical-alignment: center; }
-                            }
-                            HorizontalLayout {
-                                spacing: 10px;
-                                Text { text: "🌐"; color: Palette.text_secondary; font-size: 15px; vertical-alignment: center; }
-                                Text { text: "Total"; color: Palette.text_secondary; font-size: 14px; vertical-alignment: center; }
-                                Rectangle { horizontal-stretch: 1; }
-                                Text { text: root.usage_total_text; color: Palette.text_primary; font-size: 15px; font-weight: 700; vertical-alignment: center; }
-                            }
-                        }
-                    }
-
-                    // Quick Tools grid — every tile performs a real action
-                    SectionCard {
-                        horizontal-stretch: 1;
-                        min-width: 300px;
-
-                        VerticalLayout {
-                            padding: 18px;
-                            spacing: 10px;
-
-                            HorizontalLayout {
-                                Text {
-                                    text: "🔧 Quick Tools";
-                                    color: Palette.text_primary;
-                                    font-size: 16px;
-                                    font-weight: 800;
-                                    vertical-alignment: center;
-                                }
-                                Rectangle { horizontal-stretch: 1; }
-                                Text {
-                                    text: "↗";
-                                    color: Palette.text_secondary;
-                                    font-size: 16px;
-                                    vertical-alignment: center;
+                                        HorizontalLayout {
+                                            spacing: 12px;
+                                            MetricTile { horizontal-stretch: 1; label: "Downloaded"; value: root.stat_rx_text; value_color: Palette.dark ? #2f9dff : #1668e3; }
+                                            MetricTile { horizontal-stretch: 1; label: "Uploaded"; value: root.stat_tx_text; value_color: Palette.dark ? #b15cff : #7a2fd0; }
+                                            MetricTile { horizontal-stretch: 1; label: "Total Transferred"; value: root.stat_total_text; }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 12px;
+                                            MetricTile { horizontal-stretch: 1; label: "Average Download"; value: root.stat_avg_dl_text; }
+                                            MetricTile { horizontal-stretch: 1; label: "Max Observed Download"; value: root.stat_max_dl_text; }
+                                            MetricTile { horizontal-stretch: 1; label: "Average Latency"; value: root.stat_avg_ping_text; value_color: Palette.accent_emerald; }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 12px;
+                                            MetricTile { horizontal-stretch: 1; label: "Peak Usage Hour"; value: root.stat_peak_hour_text; value_color: Palette.accent_amber; }
+                                            MetricTile {
+                                                horizontal-stretch: 2;
+                                                label: "Period Summary";
+                                                value: "Average " + root.stat_avg_dl_text + "  •  Max " + root.stat_max_dl_text;
+                                                value_color: Palette.text_secondary;
+                                            }
+                                        }
+                                    }
                                 }
                             }
 
-                            HorizontalLayout {
-                                spacing: 8px;
-                                ToolTile { icon: "⚡"; label: "Speed Test"; accent: Palette.accent_yellow; clicked => { root.active_page = 8; } }
-                                ToolTile { icon: "🌐"; label: "Network Info"; accent: Palette.accent_blue; clicked => { root.active_page = 3; } }
-                                ToolTile { icon: "📍"; label: "IP Lookup"; accent: Palette.accent_red; clicked => { root.run_ip_lookup(); root.active_page = 7; } }
-                            }
-                            HorizontalLayout {
-                                spacing: 8px;
-                                ToolTile { icon: "◎"; label: "Ping Test"; accent: Palette.accent_emerald; clicked => { root.run_ping_test(root.diag_target_host); root.active_page = 7; } }
-                                ToolTile { icon: "🗄"; label: "DNS Check"; accent: Palette.accent_purple; clicked => { root.run_dns_lookup(root.diag_dns_host); root.active_page = 7; } }
-                                ToolTile { icon: "⊞"; label: "More Tools"; accent: Palette.text_secondary; clicked => { root.active_page = 4; } }
-                            }
-                        }
-                    }
-                }
-            }
+                            // PAGE 2: HISTORY
+                            if root.active_page == 2 : VerticalLayout {
+                                spacing: 14px;
+                                PageTitle { icon_kind: "history"; title: "History & Storage"; subtitle: "Local, privacy-first SQLite storage ledger"; }
 
-            // PAGE 1: STATISTICS (full analytics)
-            if root.active_page == 1 : ScrollView {
-                VerticalLayout {
-                    spacing: 12px;
+                                SectionCard {
+                                    VerticalLayout {
+                                        padding: 20px;
+                                        spacing: 12px;
 
-                    Text { text: "Historical Analytics"; color: Palette.text_primary; font-size: 20px; font-weight: 700; }
-
-                    HorizontalLayout {
-                        spacing: 6px;
-                        Button { text: "Today"; clicked => { root.select_analytics_period(0, "", ""); } }
-                        Button { text: "Yesterday"; clicked => { root.select_analytics_period(1, "", ""); } }
-                        Button { text: "7 Days"; clicked => { root.select_analytics_period(2, "", ""); } }
-                        Button { text: "30 Days"; clicked => { root.select_analytics_period(3, "", ""); } }
-                        Button { text: "This Month"; clicked => { root.select_analytics_period(4, "", ""); } }
-                        Button { text: "Prev Month"; clicked => { root.select_analytics_period(5, "", ""); } }
-                        Button { text: "This Year"; clicked => { root.select_analytics_period(6, "", ""); } }
-                        Button { text: "Prev Year"; clicked => { root.select_analytics_period(7, "", ""); } }
-                    }
-
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Text { text: "Custom Range:"; color: Palette.text_secondary; vertical-alignment: center; }
-                        LineEdit { text <=> root.custom_start_date; placeholder-text: "YYYY-MM-DD"; }
-                        LineEdit { text <=> root.custom_end_date; placeholder-text: "YYYY-MM-DD"; }
-                        Button { text: "Query Range"; clicked => { root.select_analytics_period(8, root.custom_start_date, root.custom_end_date); } }
-                    }
-
-                    SectionCard {
-                        VerticalLayout {
-                            padding: 18px;
-                            spacing: 10px;
-                            Text { text: "Range: " + root.stat_range_label; color: Palette.accent_blue; font-size: 14px; font-weight: 700; }
-                            Text { text: "Downloaded: " + root.stat_rx_text + "   |   Uploaded: " + root.stat_tx_text + "   |   Total: " + root.stat_total_text; color: Palette.text_primary; font-size: 15px; font-weight: 600; }
-                            Text { text: "Average Download: " + root.stat_avg_dl_text + "   |   Max Observed Download: " + root.stat_max_dl_text; color: Palette.text_secondary; font-size: 13px; }
-                            Text { text: "Average Latency: " + root.stat_avg_ping_text + "   |   Peak Usage Hour: " + root.stat_peak_hour_text; color: Palette.text_secondary; font-size: 13px; }
-                        }
-                    }
-                }
-            }
-
-            // PAGE 2: HISTORY
-            if root.active_page == 2 : VerticalLayout {
-                spacing: 12px;
-                Text { text: "History & Storage Ledger"; color: Palette.text_primary; font-size: 20px; font-weight: 700; }
-                SectionCard {
-                    VerticalLayout {
-                        padding: 18px;
-                        spacing: 8px;
-                        Text { text: "Local SQLite Database (WAL Mode)"; color: Palette.text_primary; font-size: 15px; font-weight: 700; }
-                        Text { text: "Database Location: " + root.db_path_text; color: Palette.text_secondary; font-size: 12px; wrap: word-wrap; }
-                        Text { text: "High-frequency samples are batched in memory and committed every 5 seconds or 32 samples to minimize disk writes while maintaining accurate daily rollups."; color: Palette.text_secondary; font-size: 12px; wrap: word-wrap; }
-                    }
-                }
-            }
-
-            // PAGE 3: NETWORK
-            if root.active_page == 3 : VerticalLayout {
-                spacing: 12px;
-                Text { text: "Network Adapter Details"; color: Palette.text_primary; font-size: 20px; font-weight: 700; }
-                SectionCard {
-                    VerticalLayout {
-                        padding: 18px;
-                        spacing: 8px;
-                        Text { text: "Adapter: " + root.adapter_name + " (" + root.adapter_type + ")"; color: Palette.text_primary; font-size: 16px; font-weight: 700; }
-                        Text { text: "IPv4 Address: " + root.ip_address; color: Palette.text_secondary; font-size: 13px; }
-                        Text { text: "Default Gateway: " + root.gateway_address; color: Palette.text_secondary; font-size: 13px; }
-                        Text { text: "MAC Address: " + root.mac_address; color: Palette.text_secondary; font-size: 13px; }
-                        Text { text: "Negotiated Link Speed: " + root.link_speed_text; color: Palette.text_secondary; font-size: 13px; }
-                        Text { text: "Network: " + root.connection_label + "  |  Signal: " + root.signal_pct + "%"; color: Palette.text_secondary; font-size: 13px; }
-                        Text { text: "External Connectivity: " + (root.internet_connected ? "Reachable" : "Unreachable"); color: root.internet_connected ? Palette.accent_emerald : Palette.accent_red; font-size: 13px; font-weight: 600; }
-                    }
-                }
-            }
-
-            // PAGE 4: TOOLS HUB
-            if root.active_page == 4 : VerticalLayout {
-                spacing: 12px;
-                Text { text: "Tools"; color: Palette.text_primary; font-size: 20px; font-weight: 700; }
-                HorizontalLayout {
-                    spacing: 12px;
-                    SectionCard {
-                        horizontal-stretch: 1;
-                        VerticalLayout {
-                            padding: 20px;
-                            spacing: 10px;
-                            Text { text: "🩺 Diagnostics"; color: Palette.text_primary; font-size: 16px; font-weight: 700; }
-                            Text { text: "Real ICMP ping, DNS lookup, connectivity audit."; color: Palette.text_secondary; font-size: 13px; }
-                            Button { text: "Open Diagnostics"; clicked => { root.active_page = 7; } }
-                        }
-                    }
-                    SectionCard {
-                        horizontal-stretch: 1;
-                        VerticalLayout {
-                            padding: 20px;
-                            spacing: 10px;
-                            Text { text: "⚡ Speed Test"; color: Palette.text_primary; font-size: 16px; font-weight: 700; }
-                            Text { text: "Manual on-demand download/upload/jitter test."; color: Palette.text_secondary; font-size: 13px; }
-                            Button { text: "Open Speed Test"; clicked => { root.active_page = 8; } }
-                        }
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 12px;
-                    SectionCard {
-                        horizontal-stretch: 1;
-                        VerticalLayout {
-                            padding: 20px;
-                            spacing: 10px;
-                            Text { text: "📌 Desktop Widget"; color: Palette.text_primary; font-size: 16px; font-weight: 700; }
-                            Text { text: "Floating always-on-top live mini dashboard."; color: Palette.text_secondary; font-size: 13px; }
-                            Button { text: "Configure Widget"; clicked => { root.active_page = 9; } }
-                        }
-                    }
-                    SectionCard {
-                        horizontal-stretch: 1;
-                        VerticalLayout {
-                            padding: 20px;
-                            spacing: 10px;
-                            Text { text: "📄 Reports"; color: Palette.text_primary; font-size: 16px; font-weight: 700; }
-                            Text { text: "CSV/JSON exports, SQLite backup & restore."; color: Palette.text_secondary; font-size: 13px; }
-                            Button { text: "Open Reports"; clicked => { root.active_page = 10; } }
-                        }
-                    }
-                }
-            }
-
-            // PAGE 5: SETTINGS
-            if root.active_page == 5 : ScrollView {
-                VerticalLayout {
-                    spacing: 12px;
-                    Text { text: "Application Settings"; color: Palette.text_primary; font-size: 20px; font-weight: 700; }
-
-                    SectionCard {
-                        VerticalLayout {
-                            padding: 18px;
-                            spacing: 10px;
-                            HorizontalLayout {
-                                spacing: 12px;
-                                Text { text: "Speed Unit:"; color: Palette.text_secondary; vertical-alignment: center; }
-                                ComboBox {
-                                    model: ["Mbps", "MB/s", "Kbps", "Auto"];
-                                    current-index <=> root.speed_unit_index;
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            cross-axis-alignment: center;
+                                            Icon { kind: "database"; tint: Palette.accent_blue; size: 20px; }
+                                            Text { text: "Local SQLite Database (WAL Mode)"; color: Palette.text_primary; font-size: 16px; font-weight: 700; vertical-alignment: center; }
+                                        }
+                                        DetailRow { label: "Database Location"; value: root.db_path_text; }
+                                        DetailRow { label: "Retention Window"; value: root.retention_days + " days"; }
+                                        DetailRow { label: "Sampling Interval"; value: root.sampling_interval_ms + " ms"; }
+                                        Text {
+                                            text: "High-frequency samples are batched and committed to SQLite every 5 seconds or 32 samples (whichever comes first) in WAL mode, with shutdown flushing pending batches. Raw samples are pruned at startup and periodically in the background according to the retention window; daily rollups remain available for historical analytics.";
+                                            color: Palette.text_secondary;
+                                            font-size: 13px;
+                                            wrap: word-wrap;
+                                            line-height-factor: 1.35;
+                                        }
+                                        Text {
+                                            text: "All data stays on this device. NetPulse never uploads traffic statistics to any server.";
+                                            color: Palette.accent_emerald;
+                                            font-size: 13px;
+                                            font-weight: 600;
+                                            wrap: word-wrap;
+                                        }
+                                    }
                                 }
                             }
-                            HorizontalLayout {
-                                spacing: 12px;
-                                Text { text: "Sampling Interval (ms):"; color: Palette.text_secondary; vertical-alignment: center; }
-                                SpinBox { minimum: 500; maximum: 5000; value <=> root.sampling_interval_ms; }
-                            }
-                            HorizontalLayout {
-                                spacing: 12px;
-                                Text { text: "History Retention (days):"; color: Palette.text_secondary; vertical-alignment: center; }
-                                SpinBox { minimum: 7; maximum: 1825; value <=> root.retention_days; }
-                            }
-                            CheckBox { text: "Start NetPulse with Windows (HKCU Run, no admin required)"; checked <=> root.start_with_windows; }
-                            CheckBox { text: "Minimize to System Tray on Close"; checked <=> root.minimize_to_tray; }
-                            CheckBox { text: "Enable Windows Toast Notifications"; checked <=> root.notify_enabled; }
-                            CheckBox { text: "Notify on Internet Disconnect / Reconnect"; checked <=> root.notify_disconnect; }
-                            CheckBox { text: "Notify on High Latency"; checked <=> root.notify_high_latency; }
-                            HorizontalLayout {
-                                spacing: 12px;
-                                Text { text: "High Latency Threshold (ms):"; color: Palette.text_secondary; vertical-alignment: center; }
-                                SpinBox { minimum: 20; maximum: 2000; value <=> root.high_latency_ms; }
+
+                            // PAGE 3: NETWORK
+                            if root.active_page == 3 : VerticalLayout {
+                                spacing: 14px;
+                                PageTitle { icon_kind: "globe"; title: "Network Info"; subtitle: "Live adapter details from Windows IP Helper APIs"; }
+
+                                SectionCard {
+                                    VerticalLayout {
+                                        padding: 20px;
+                                        spacing: 2px;
+
+                                        HorizontalLayout {
+                                            spacing: 12px;
+                                            cross-axis-alignment: center;
+                                            Rectangle {
+                                                width: 44px; height: 44px; border-radius: 22px;
+                                                background: root.internet_connected ? #0b2b26 : #3a161b;
+                                                Icon {
+                                                    kind: "wifi";
+                                                    tint: root.internet_connected ? Palette.accent_emerald : Palette.accent_red;
+                                                    size: 24px;
+                                                    x: (parent.width - self.width) / 2;
+                                                    y: (parent.height - self.height) / 2;
+                                                }
+                                            }
+                                            VerticalLayout {
+                                                spacing: 1px;
+                                                alignment: center;
+                                                Text { text: root.adapter_name; color: Palette.text_primary; font-size: 18px; font-weight: 700; }
+                                                Text { text: root.connection_label; color: Palette.text_secondary; font-size: 13px; }
+                                            }
+                                            Rectangle { horizontal-stretch: 1; }
+                                            Rectangle {
+                                                height: 30px; border-radius: 15px;
+                                                background: root.internet_connected ? #0d332b : #3a1a1f;
+                                                border-width: 1px;
+                                                border-color: root.internet_connected ? #1c6a55 : #6b2a34;
+                                                HorizontalLayout {
+                                                    padding-left: 14px; padding-right: 14px; spacing: 7px; cross-axis-alignment: center;
+                                                    Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.internet_connected ? #2fe39c : Palette.accent_red; }
+                                                    Text { text: root.internet_connected ? "Internet Reachable" : "Internet Unreachable"; color: root.internet_connected ? Palette.accent_emerald : Palette.accent_red; font-size: 12.5px; font-weight: 700; vertical-alignment: center; }
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle { height: 14px; }
+
+                                        DetailRow { label: "Adapter Type"; value: root.adapter_type; }
+                                        DetailRow { label: "IPv4 Address"; value: root.ip_address; }
+                                        DetailRow { label: "Default Gateway"; value: root.gateway_address; }
+                                        DetailRow { label: "MAC Address"; value: root.mac_address; }
+                                        DetailRow { label: "Negotiated Link Speed"; value: root.link_speed_text; }
+                                        DetailRow { label: "Network Name"; value: root.network_name; }
+                                        DetailRow { label: "Signal Strength"; value: root.signal_pct + "%"; value_color: Palette.accent_emerald; }
+                                        DetailRow { label: "ISP"; value: root.isp_name; }
+                                        DetailRow { label: "Connected For"; value: root.connection_duration; }
+                                    }
+                                }
                             }
 
-                            Button {
-                                text: "Save Settings";
-                                clicked => {
-                                    root.save_settings(
-                                        root.speed_unit_index,
-                                        root.sampling_interval_ms,
-                                        root.retention_days,
-                                        root.start_with_windows,
-                                        root.minimize_to_tray,
-                                        root.notify_enabled,
-                                        root.notify_disconnect,
-                                        root.notify_high_latency,
-                                        root.high_latency_ms
-                                    );
+                            // PAGE 4: TOOLS HUB
+                            if root.active_page == 4 : VerticalLayout {
+                                spacing: 14px;
+                                PageTitle { icon_kind: "wrench"; title: "Tools"; subtitle: "Real diagnostics and utilities — everything runs on demand"; }
+
+                                HorizontalLayout {
+                                    spacing: 16px;
+                                    SectionCard {
+                                        horizontal-stretch: 1;
+                                        VerticalLayout {
+                                            padding: 20px; spacing: 10px;
+                                            Rectangle { width: 44px; height: 44px; border-radius: 12px; background: #12203f; Icon { kind: "target"; tint: #2f9dff; size: 23px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; } }
+                                            Text { text: "Diagnostics"; color: Palette.text_primary; font-size: 17px; font-weight: 700; }
+                                            Text { text: "Real ICMP ping, DNS lookup, IP information and a full connectivity audit."; color: Palette.text_secondary; font-size: 13px; wrap: word-wrap; }
+                                            Rectangle { vertical-stretch: 1; min-height: 6px; }
+                                            ActionButton { text: "Open Diagnostics"; pref_width: 170px; primary: true; clicked => { root.active_page = 7; } }
+                                        }
+                                    }
+                                    SectionCard {
+                                        horizontal-stretch: 1;
+                                        VerticalLayout {
+                                            padding: 20px; spacing: 10px;
+                                            Rectangle { width: 44px; height: 44px; border-radius: 12px; background: #2e2412; Icon { kind: "lightning"; tint: #fbbf24; size: 23px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; } }
+                                            Text { text: "Speed Test"; color: Palette.text_primary; font-size: 17px; font-weight: 700; }
+                                            Text { text: "Manual on-demand download, upload, latency and jitter measurement."; color: Palette.text_secondary; font-size: 13px; wrap: word-wrap; }
+                                            Rectangle { vertical-stretch: 1; min-height: 6px; }
+                                            ActionButton { text: "Open Speed Test"; pref_width: 170px; primary: true; clicked => { root.active_page = 8; } }
+                                        }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 16px;
+                                    SectionCard {
+                                        horizontal-stretch: 1;
+                                        VerticalLayout {
+                                            padding: 20px; spacing: 10px;
+                                            Rectangle { width: 44px; height: 44px; border-radius: 12px; background: #1e1640; Icon { kind: "pin"; tint: #b15cff; size: 23px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; } }
+                                            Text { text: "Desktop Widget"; color: Palette.text_primary; font-size: 17px; font-weight: 700; }
+                                            Text { text: "Floating always-on-top live mini dashboard for your desktop."; color: Palette.text_secondary; font-size: 13px; wrap: word-wrap; }
+                                            Rectangle { vertical-stretch: 1; min-height: 6px; }
+                                            ActionButton { text: "Configure Widget"; pref_width: 170px; primary: true; clicked => { root.active_page = 9; } }
+                                        }
+                                    }
+                                    SectionCard {
+                                        horizontal-stretch: 1;
+                                        VerticalLayout {
+                                            padding: 20px; spacing: 10px;
+                                            Rectangle { width: 44px; height: 44px; border-radius: 12px; background: #13302a; Icon { kind: "database"; tint: #27e59b; size: 23px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; } }
+                                            Text { text: "Reports & Backup"; color: Palette.text_primary; font-size: 17px; font-weight: 700; }
+                                            Text { text: "CSV/JSON exports and safe SQLite database backups."; color: Palette.text_secondary; font-size: 13px; wrap: word-wrap; }
+                                            Rectangle { vertical-stretch: 1; min-height: 6px; }
+                                            ActionButton { text: "Open Reports"; pref_width: 170px; primary: true; clicked => { root.active_page = 10; } }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // PAGE 5: SETTINGS
+                            if root.active_page == 5 : VerticalLayout {
+                                spacing: 14px;
+                                PageTitle { icon_kind: "gear"; title: "Settings"; subtitle: "Preferences are stored locally in settings.json"; }
+
+                                SectionCard {
+                                    VerticalLayout {
+                                        padding: 20px;
+                                        spacing: 14px;
+
+                                        HorizontalLayout {
+                                            spacing: 14px;
+                                            cross-axis-alignment: center;
+                                            Text { width: 220px; text: "Speed Unit"; color: Palette.text_secondary; font-size: 13.5px; font-weight: 600; vertical-alignment: center; }
+                                            ComboBox {
+                                                model: ["Mbps", "MB/s", "Kbps", "Auto"];
+                                                current-index <=> root.speed_unit_index;
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 14px;
+                                            cross-axis-alignment: center;
+                                            Text { width: 220px; text: "Sampling Interval (ms)"; color: Palette.text_secondary; font-size: 13.5px; font-weight: 600; vertical-alignment: center; }
+                                            SpinBox { minimum: 500; maximum: 5000; value <=> root.sampling_interval_ms; }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 14px;
+                                            cross-axis-alignment: center;
+                                            Text { width: 220px; text: "History Retention (days)"; color: Palette.text_secondary; font-size: 13.5px; font-weight: 600; vertical-alignment: center; }
+                                            SpinBox { minimum: 7; maximum: 3650; value <=> root.retention_days; }
+                                        }
+                                        Rectangle { height: 1px; background: Palette.dark ? #1a2147 : Palette.divider; }
+                                        CheckBox { text: "Start NetPulse with Windows (HKCU Run, no admin required)"; checked <=> root.start_with_windows; }
+                                        CheckBox { text: "Minimize to System Tray on Close"; checked <=> root.minimize_to_tray; }
+                                        CheckBox { text: "Enable Windows Toast Notifications"; checked <=> root.notify_enabled; }
+                                        CheckBox { text: "Notify on Internet Disconnect / Reconnect"; checked <=> root.notify_disconnect; }
+                                        CheckBox { text: "Notify on High Latency"; checked <=> root.notify_high_latency; }
+                                        HorizontalLayout {
+                                            spacing: 14px;
+                                            cross-axis-alignment: center;
+                                            Text { width: 220px; text: "High Latency Threshold (ms)"; color: Palette.text_secondary; font-size: 13.5px; font-weight: 600; vertical-alignment: center; }
+                                            SpinBox { minimum: 20; maximum: 2000; value <=> root.high_latency_ms; }
+                                        }
+                                        Rectangle { height: 1px; background: Palette.dark ? #1a2147 : Palette.divider; }
+                                        HorizontalLayout {
+                                            spacing: 12px;
+                                            ActionButton {
+                                                text: "Save Settings"; pref_width: 160px; primary: true;
+                                                clicked => {
+                                                    root.save_settings(
+                                                        root.speed_unit_index,
+                                                        root.sampling_interval_ms,
+                                                        root.retention_days,
+                                                        root.start_with_windows,
+                                                        root.minimize_to_tray,
+                                                        root.notify_enabled,
+                                                        root.notify_disconnect,
+                                                        root.notify_high_latency,
+                                                        root.high_latency_ms
+                                                    );
+                                                }
+                                            }
+                                            Text { text: "Changes apply immediately and persist across restarts."; color: Palette.text_muted; font-size: 12.5px; vertical-alignment: center; }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // PAGE 6: ABOUT
+                            if root.active_page == 6 : VerticalLayout {
+                                spacing: 14px;
+                                PageTitle { icon_kind: "info"; title: "About NetPulse"; subtitle: "Monitor. Analyze. Understand."; }
+
+                                SectionCard {
+                                    VerticalLayout {
+                                        padding: 24px;
+                                        spacing: 14px;
+
+                                        HorizontalLayout {
+                                            spacing: 16px;
+                                            cross-axis-alignment: center;
+                                            Rectangle {
+                                                width: 64px; height: 64px; border-radius: 18px;
+                                                background: @linear-gradient(145deg, #13317c 0%, #0b1d52 58%, #071230 100%);
+                                                border-width: 1px; border-color: #27448f;
+                                                Icon { kind: "wifi"; tint: #3aa7ff; size: 34px; weight: 2.6px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                                            }
+                                            VerticalLayout {
+                                                spacing: 2px;
+                                                alignment: center;
+                                                Text { text: "NetPulse " + root.app_version; color: Palette.text_primary; font-size: 22px; font-weight: 800; }
+                                                Text { text: "Monitor. Analyze. Understand."; color: Palette.text_secondary; font-size: 13.5px; }
+                                            }
+                                        }
+
+                                        Text {
+                                            text: "Native Windows 10/11 network monitoring application built with Rust, Slint, Windows IP Helper APIs (GetIfTable2 / IcmpSendEcho / native WLAN) and local SQLite.";
+                                            color: Palette.text_secondary;
+                                            font-size: 13.5px;
+                                            wrap: word-wrap;
+                                            line-height-factor: 1.35;
+                                        }
+
+                                        Rectangle {
+                                            height: 1px;
+                                            background: Palette.dark ? #1a2147 : Palette.divider;
+                                        }
+
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            cross-axis-alignment: center;
+                                            Icon { kind: "crown"; tint: #b15cff; size: 20px; }
+                                            Text {
+                                                horizontal-stretch: 1;
+                                                text: "Pro Experience unlocked: NetPulse is fully featured for everyone — all premium features are free, open and local-first.";
+                                                color: Palette.dark ? #c9a7ff : #7a2fd0;
+                                                font-size: 13.5px;
+                                                font-weight: 600;
+                                                wrap: word-wrap;
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            cross-axis-alignment: center;
+                                            Icon { kind: "check"; tint: Palette.accent_emerald; size: 20px; }
+                                            Text {
+                                                horizontal-stretch: 1;
+                                                text: "Privacy-first guarantee: no accounts, no telemetry uploads, no background speed tests. All traffic statistics stay on this machine.";
+                                                color: Palette.accent_emerald;
+                                                font-size: 13.5px;
+                                                font-weight: 600;
+                                                wrap: word-wrap;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // PAGE 7: DIAGNOSTICS
+                            if root.active_page == 7 : VerticalLayout {
+                                spacing: 14px;
+                                PageTitle { icon_kind: "target"; title: "Network Diagnostics"; subtitle: "Real ICMP, DNS and connectivity checks executed on demand"; }
+
+                                SectionCard {
+                                    VerticalLayout {
+                                        padding: 18px;
+                                        spacing: 12px;
+
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            LineEdit { text <=> root.diag_target_host; placeholder-text: "Ping host or IP (e.g. 1.1.1.1)"; horizontal-stretch: 1; }
+                                            ActionButton { text: "Run ICMP Ping (4x)"; pref_width: 176px; primary: true; clicked => { root.run_ping_test(root.diag_target_host); } }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            LineEdit { text <=> root.diag_dns_host; placeholder-text: "Hostname for DNS lookup"; horizontal-stretch: 1; }
+                                            ActionButton { text: "Run DNS Lookup"; pref_width: 154px; primary: true; clicked => { root.run_dns_lookup(root.diag_dns_host); } }
+                                            ActionButton { text: "Run IP Lookup"; pref_width: 144px; clicked => { root.run_ip_lookup(); } }
+                                            ActionButton { text: "Connectivity Audit"; pref_width: 166px; clicked => { root.run_troubleshooter(); } }
+                                        }
+                                    }
+                                }
+
+                                SectionCard {
+                                    min-height: 260px;
+                                    vertical-stretch: 1;
+
+                                    ScrollView {
+                                        VerticalLayout {
+                                            padding: 18px;
+                                            Text {
+                                                text: root.diagnostics_output;
+                                                color: Palette.text_primary;
+                                                font-size: 13px;
+                                                wrap: word-wrap;
+                                                line-height-factor: 1.4;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // PAGE 8: SPEED TEST
+                            if root.active_page == 8 : VerticalLayout {
+                                spacing: 14px;
+                                PageTitle { icon_kind: "lightning"; title: "Manual Speed Test"; subtitle: "On-demand measurement — never runs automatically"; }
+
+                                HorizontalLayout {
+                                    spacing: 18px;
+                                    SpeedCard {
+                                        horizontal-stretch: 1;
+                                        title: "Download"; value: root.speed_test_dl; icon_kind: "download";
+                                        accent: #2aa8ff; border_accent: #1a2853;
+                                        card_bg: Palette.dark ? @linear-gradient(180deg, #0a1029 0%, #0a1a40 100%) : Palette.bg_card;
+                                    }
+                                    SpeedCard {
+                                        horizontal-stretch: 1;
+                                        title: "Upload"; value: root.speed_test_ul; icon_kind: "upload";
+                                        accent: #b15cff; border_accent: #261e57;
+                                        card_bg: Palette.dark ? @linear-gradient(180deg, #0c0d27 0%, #1b0f40 100%) : Palette.bg_card;
+                                    }
+                                    SpeedCard {
+                                        horizontal-stretch: 1;
+                                        title: "Latency"; value: root.speed_test_ping; icon_kind: "clock";
+                                        accent: #27e59b; border_accent: #153632;
+                                        card_bg: Palette.dark ? @linear-gradient(180deg, #0a1324 0%, #09262a 100%) : Palette.bg_card;
+                                    }
+                                    SpeedCard {
+                                        horizontal-stretch: 1;
+                                        title: "Jitter"; value: root.speed_test_jitter; icon_kind: "trend-up";
+                                        accent: #ff9d3f; border_accent: #3a242a;
+                                        card_bg: Palette.dark ? @linear-gradient(180deg, #181122 0%, #2c1a22 100%) : Palette.bg_card;
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    ActionButton {
+                                        text: root.speed_test_running ? "Running Test..." : "Start Standard Test (25 MB)";
+                                        pref_width: 230px;
+                                        primary: true;
+                                        enabled: !root.speed_test_running;
+                                        clicked => { root.start_speed_test(0); }
+                                    }
+                                    ActionButton {
+                                        text: root.speed_test_running ? "Running Test..." : "Start Light Test (10 MB)";
+                                        pref_width: 206px;
+                                        enabled: !root.speed_test_running;
+                                        clicked => { root.start_speed_test(1); }
+                                    }
+                                }
+
+                                SectionCard {
+                                    VerticalLayout {
+                                        padding: 18px;
+                                        spacing: 8px;
+                                        HorizontalLayout {
+                                            spacing: 9px;
+                                            cross-axis-alignment: center;
+                                            Icon { kind: "info"; tint: Palette.accent_blue; size: 17px; }
+                                            Text { text: "Test Status"; color: Palette.text_primary; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                                        }
+                                        Text { text: root.speed_test_status; color: Palette.text_secondary; font-size: 13px; wrap: word-wrap; }
+                                    }
+                                }
+                            }
+
+                            // PAGE 9: DESKTOP WIDGET
+                            if root.active_page == 9 : VerticalLayout {
+                                spacing: 14px;
+                                PageTitle { icon_kind: "pin"; title: "Desktop Widget"; subtitle: "Floating live mini dashboard controls"; }
+
+                                SectionCard {
+                                    VerticalLayout {
+                                        padding: 20px;
+                                        spacing: 12px;
+
+                                        CheckBox { text: "Enable Floating Desktop Widget"; checked <=> root.widget_enabled; }
+                                        CheckBox { text: "Always on Top"; checked <=> root.widget_always_on_top; }
+                                        CheckBox { text: "Compact Mode (uncheck for Expanded Mode)"; checked <=> root.widget_compact; }
+                                        CheckBox { text: "Lock Widget Position"; checked <=> root.widget_locked; }
+                                        CheckBox { text: "Click-Through Mode"; checked <=> root.widget_click_through; }
+
+                                        HorizontalLayout {
+                                            spacing: 14px;
+                                            cross-axis-alignment: center;
+                                            Text { width: 160px; text: "Widget Opacity"; color: Palette.text_secondary; font-size: 13.5px; font-weight: 600; vertical-alignment: center; }
+                                            Slider { minimum: 0.35; maximum: 1.0; value <=> root.widget_opacity; horizontal-stretch: 1; }
+                                        }
+
+                                        HorizontalLayout {
+                                            spacing: 12px;
+                                            ActionButton {
+                                                text: "Apply Widget Settings"; pref_width: 200px; primary: true;
+                                                clicked => {
+                                                    root.apply_widget_settings(
+                                                        root.widget_enabled,
+                                                        root.widget_always_on_top,
+                                                        root.widget_compact,
+                                                        root.widget_opacity,
+                                                        root.widget_locked,
+                                                        root.widget_click_through
+                                                    );
+                                                }
+                                            }
+                                            Text { text: "Double-click the widget to bring this dashboard to front."; color: Palette.text_muted; font-size: 12.5px; vertical-alignment: center; }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // PAGE 10: REPORTS & EXPORT
+                            if root.active_page == 10 : VerticalLayout {
+                                spacing: 14px;
+                                PageTitle { icon_kind: "database"; title: "Reports & Backup"; subtitle: "Export and protect your local SQLite records"; }
+
+                                SectionCard {
+                                    VerticalLayout {
+                                        padding: 20px;
+                                        spacing: 14px;
+
+                                        HorizontalLayout {
+                                            spacing: 9px;
+                                            cross-axis-alignment: center;
+                                            Icon { kind: "download"; tint: Palette.accent_blue; size: 18px; }
+                                            Text { text: "Export from SQLite Records"; color: Palette.text_primary; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            ActionButton { text: "Daily CSV"; pref_width: 108px; clicked => { root.export_report("csv", 0); } }
+                                            ActionButton { text: "Monthly CSV"; pref_width: 120px; clicked => { root.export_report("csv", 1); } }
+                                            ActionButton { text: "Yearly CSV"; pref_width: 112px; clicked => { root.export_report("csv", 2); } }
+                                            ActionButton { text: "Monthly JSON"; pref_width: 126px; clicked => { root.export_report("json", 1); } }
+                                            ActionButton { text: "Yearly JSON"; pref_width: 118px; clicked => { root.export_report("json", 2); } }
+                                        }
+
+                                        Rectangle { height: 1px; background: Palette.dark ? #1a2147 : Palette.divider; }
+
+                                        HorizontalLayout {
+                                            spacing: 10px;
+                                            cross-axis-alignment: center;
+                                            ActionButton { text: "Create SQLite Backup"; pref_width: 184px; primary: true; clicked => { root.backup_database(); } }
+                                        }
+
+                                        Rectangle {
+                                            border-radius: 10px;
+                                            background: Palette.dark ? #0d112c : #f4f6fd;
+                                            border-width: 1px;
+                                            border-color: Palette.dark ? #1e2750 : Palette.border_subtle;
+                                            HorizontalLayout {
+                                                padding: 12px;
+                                                spacing: 9px;
+                                                cross-axis-alignment: center;
+                                                Icon { kind: "check"; tint: Palette.accent_emerald; size: 16px; }
+                                                Text { horizontal-stretch: 1; text: root.export_status; color: Palette.accent_emerald; font-size: 12.5px; font-weight: 500; wrap: word-wrap; }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                }
-            }
 
-            // PAGE 6: ABOUT
-            if root.active_page == 6 : VerticalLayout {
-                spacing: 12px;
-                Text { text: "About NetPulse"; color: Palette.text_primary; font-size: 20px; font-weight: 700; }
-                SectionCard {
-                    VerticalLayout {
-                        padding: 18px;
-                        spacing: 8px;
-                        Text { text: "NetPulse v1.0.0 — Monitor. Analyze. Understand."; color: Palette.text_primary; font-size: 16px; font-weight: 700; }
-                        Text { text: "Native Windows 10/11 network monitoring application built with Rust, Slint, Windows IP Helper APIs (GetIfTable2 / IcmpSendEcho / WLAN native WiFi), and local SQLite."; color: Palette.text_secondary; font-size: 13px; wrap: word-wrap; }
-                        Text { text: "Pro Experience: NetPulse is fully unlocked for everyone — all premium features are free, open and local-first. Thank you for supporting honest software! ❤"; color: #c9a7ff; font-size: 13px; wrap: word-wrap; }
-                        Text { text: "Privacy-First Guarantee: No mandatory accounts, no telemetry uploads, no background speed tests. All traffic statistics stay on your local machine."; color: Palette.accent_emerald; font-size: 13px; wrap: word-wrap; }
-                    }
-                }
-            }
-
-            // PAGE 7: DIAGNOSTICS
-            if root.active_page == 7 : VerticalLayout {
-                spacing: 12px;
-                Text { text: "Network Diagnostics"; color: Palette.text_primary; font-size: 20px; font-weight: 700; }
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    LineEdit { text <=> root.diag_target_host; placeholder-text: "Ping host or IP (e.g. 1.1.1.1)"; }
-                    Button { text: "Run ICMP Ping (4x)"; clicked => { root.run_ping_test(root.diag_target_host); } }
-                }
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    LineEdit { text <=> root.diag_dns_host; placeholder-text: "Hostname for DNS lookup"; }
-                    Button { text: "Run DNS Lookup"; clicked => { root.run_dns_lookup(root.diag_dns_host); } }
-                    Button { text: "Run IP Lookup"; clicked => { root.run_ip_lookup(); } }
-                    Button { text: "Run Connectivity Audit"; clicked => { root.run_troubleshooter(); } }
-                }
-
-                SectionCard {
-                    min-height: 220px;
-                    VerticalLayout {
-                        padding: 16px;
-                        Text {
-                            text: root.diagnostics_output;
-                            color: Palette.text_primary;
-                            font-size: 13px;
-                            wrap: word-wrap;
-                        }
-                    }
-                }
-            }
-
-            // PAGE 8: SPEED TEST
-            if root.active_page == 8 : VerticalLayout {
-                spacing: 14px;
-                Text { text: "Manual Speed Test"; color: Palette.text_primary; font-size: 20px; font-weight: 700; }
-
-                HorizontalLayout {
-                    spacing: 12px;
-                    KpiCard { title: "Download"; value: root.speed_test_dl; unit: ""; icon: "⬇"; show_delta: false; accent: Palette.accent_blue; tile_bg: #14335f; }
-                    KpiCard { title: "Upload"; value: root.speed_test_ul; unit: ""; icon: "⬆"; show_delta: false; accent: Palette.accent_purple; tile_bg: #331a54; }
-                    KpiCard { title: "Latency"; value: root.speed_test_ping; unit: ""; icon: "🕐"; show_delta: false; accent: Palette.accent_emerald; tile_bg: #0e3a2f; }
-                    KpiCard { title: "Jitter"; value: root.speed_test_jitter; unit: ""; icon: "〰"; show_delta: false; accent: Palette.accent_amber; tile_bg: #452a10; }
-                }
-
-                HorizontalLayout {
-                    spacing: 10px;
-                    Button {
-                        text: root.speed_test_running ? "Running Test..." : "Start Standard Test (Cloudflare 25 MB)";
-                        enabled: !root.speed_test_running;
-                        clicked => { root.start_speed_test(0); }
-                    }
-                    Button {
-                        text: "Start Light Test (10 MB)";
-                        enabled: !root.speed_test_running;
-                        clicked => { root.start_speed_test(1); }
-                    }
-                }
-
-                SectionCard {
-                    VerticalLayout {
-                        padding: 16px;
-                        Text { text: root.speed_test_status; color: Palette.text_secondary; font-size: 13px; wrap: word-wrap; }
-                    }
-                }
-            }
-
-            // PAGE 9: DESKTOP WIDGET
-            if root.active_page == 9 : VerticalLayout {
-                spacing: 12px;
-                Text { text: "Floating Desktop Widget Controls"; color: Palette.text_primary; font-size: 20px; font-weight: 700; }
-
-                SectionCard {
-                    VerticalLayout {
-                        padding: 18px;
-                        spacing: 12px;
-                        CheckBox { text: "Enable Floating Desktop Widget"; checked <=> root.widget_enabled; }
-                        CheckBox { text: "Always on Top (WS_EX_TOPMOST)"; checked <=> root.widget_always_on_top; }
-                        CheckBox { text: "Compact Mode (uncheck for Expanded Mode)"; checked <=> root.widget_compact; }
-                        CheckBox { text: "Lock Widget Position"; checked <=> root.widget_locked; }
-                        CheckBox { text: "Click-Through Mode (WS_EX_TRANSPARENT)"; checked <=> root.widget_click_through; }
-
-                        HorizontalLayout {
-                            spacing: 12px;
-                            Text { text: "Widget Opacity:"; color: Palette.text_secondary; vertical-alignment: center; }
-                            Slider { minimum: 0.35; maximum: 1.0; value <=> root.widget_opacity; }
-                        }
-
-                        Button {
-                            text: "Apply Widget Settings";
-                            clicked => {
-                                root.apply_widget_settings(
-                                    root.widget_enabled,
-                                    root.widget_always_on_top,
-                                    root.widget_compact,
-                                    root.widget_opacity,
-                                    root.widget_locked,
-                                    root.widget_click_through
-                                );
-                            }
-                        }
-                    }
-                }
-            }
-
-            // PAGE 10: REPORTS & EXPORT
-            if root.active_page == 10 : VerticalLayout {
-                spacing: 12px;
-                Text { text: "Reports, Export & Database Backup"; color: Palette.text_primary; font-size: 20px; font-weight: 700; }
-
-                SectionCard {
-                    VerticalLayout {
-                        padding: 18px;
-                        spacing: 12px;
-                        Text { text: "Export from SQLite Records"; color: Palette.text_primary; font-size: 14px; font-weight: 700; }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Button { text: "Daily CSV"; clicked => { root.export_report("csv", 0); } }
-                            Button { text: "Monthly CSV"; clicked => { root.export_report("csv", 1); } }
-                            Button { text: "Yearly CSV"; clicked => { root.export_report("csv", 2); } }
-                            Button { text: "Monthly JSON"; clicked => { root.export_report("json", 1); } }
-                            Button { text: "Yearly JSON"; clicked => { root.export_report("json", 2); } }
-                        }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Button { text: "Create SQLite Backup"; clicked => { root.backup_database(); } }
-                        }
-                        Text { text: root.export_status; color: Palette.accent_emerald; font-size: 12px; wrap: word-wrap; }
-                    }
-                }
-            }
-
-            // Bottom status bar
-            Rectangle {
-                height: 40px;
-                border-radius: 12px;
-                background: Palette.bg_card;
-                border-width: 1px;
-                border-color: Palette.border_subtle;
-
-                HorizontalLayout {
-                    padding-left: 16px;
-                    padding-right: 16px;
-                    spacing: 10px;
-
-                    Text {
-                        text: "〰 Avg Download: " + root.avg_download_text + "  |  Avg Upload: " + root.avg_upload_text;
-                        color: Palette.text_secondary;
-                        font-size: 12px;
-                        vertical-alignment: center;
-                    }
-
-                    Rectangle { horizontal-stretch: 1; }
-
+                    // ================= BOTTOM STATUS BAR =================
                     Rectangle {
-                        width: 8px;
-                        height: 8px;
-                        border-radius: 4px;
-                        y: 16px;
-                        background: Palette.accent_emerald;
-                    }
-                    Text {
-                        text: "Last Updated: " + root.last_updated_text;
-                        color: Palette.text_secondary;
-                        font-size: 12px;
-                        vertical-alignment: center;
-                    }
+                        height: 46px;
+                        border-radius: 12px;
+                        background: Palette.dark ? #080a1d : Palette.bg_card;
+                        border-width: 1px;
+                        border-color: Palette.dark ? #1a2148 : Palette.border_subtle;
 
-                    Rectangle { width: 14px; }
+                        HorizontalLayout {
+                            padding-left: 18px;
+                            padding-right: 8px;
+                            spacing: 9px;
+                            cross-axis-alignment: center;
 
-                    Text {
-                        text: "🖥 " + root.os_label;
-                        color: Palette.text_secondary;
-                        font-size: 12px;
-                        font-weight: 600;
-                        vertical-alignment: center;
+                            Icon {
+                                kind: "trend-up";
+                                tint: root.internet_connected ? (Palette.dark ? #2fe0c0 : #079a6c) : Palette.text_muted;
+                                size: 18px;
+                                weight: 2.2px;
+                            }
+                            Text {
+                                text: "Avg Download: " + root.avg_download_text;
+                                color: Palette.dark ? #c8d1ee : Palette.text_primary;
+                                font-size: 13px;
+                                font-weight: 500;
+                                vertical-alignment: center;
+                            }
+                            Rectangle { width: 1px; height: 15px; background: Palette.dark ? #2a3358 : Palette.divider; }
+                            Text {
+                                text: "Avg Upload: " + root.avg_upload_text;
+                                color: Palette.dark ? #c8d1ee : Palette.text_primary;
+                                font-size: 13px;
+                                font-weight: 500;
+                                vertical-alignment: center;
+                            }
+
+                            Rectangle { horizontal-stretch: 1; }
+
+                            // Last updated chip
+                            Rectangle {
+                                width: 198px;
+                                height: 32px;
+                                border-radius: 9px;
+                                background: Palette.dark ? #0a0f24 : #eef2fb;
+                                border-width: 1px;
+                                border-color: Palette.dark ? #18214a : Palette.border_subtle;
+
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 10px;
+                                    spacing: 8px;
+                                    cross-axis-alignment: center;
+
+                                    Rectangle {
+                                        width: 9px;
+                                        height: 9px;
+                                        border-radius: 5px;
+                                        background: #2fe39c;
+                                        drop-shadow-blur: 7px;
+                                        drop-shadow-color: #2fe39caa;
+                                    }
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: "Last Updated: " + root.last_updated_text;
+                                        color: Palette.dark ? #c3cdec : Palette.text_primary;
+                                        font-size: 13px;
+                                        font-weight: 500;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+
+                            // OS chip
+                            Rectangle {
+                                width: 136px;
+                                height: 32px;
+                                border-radius: 9px;
+                                background: Palette.dark ? #0a0f24 : #eef2fb;
+                                border-width: 1px;
+                                border-color: Palette.dark ? #18214a : Palette.border_subtle;
+
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 8px;
+                                    spacing: 7px;
+                                    cross-axis-alignment: center;
+
+                                    Icon { kind: "monitor"; tint: Palette.dark ? #dfe6ff : #2a365c; size: 17px; weight: 2.0px; }
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: root.os_label;
+                                        color: Palette.dark ? #e8edff : Palette.text_primary;
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

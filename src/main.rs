@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use chrono::{Local, NaiveDate};
-use netpulse::config::{format_bytes, AppSettings, SpeedUnit, WidgetMode, WidgetSizePreset};
+use netpulse::config::{format_bytes, AppSettings, SpeedUnit, WidgetMode};
 use netpulse::db::batch_writer::spawn_batch_writer;
 use netpulse::db::queries::AnalyticsPeriod;
 use netpulse::db::Database;
@@ -12,16 +12,20 @@ use netpulse::diagnostics::run_troubleshooting;
 use netpulse::export::{export_period_csv, export_period_json};
 use netpulse::monitor::NetworkMonitorEngine;
 use netpulse::notifications::NotificationEngine;
-use netpulse::platform::{clamp_widget_position, set_start_with_windows, windows_display_name};
+use netpulse::platform::{
+    clamp_widget_position, schedule_widget_styles, set_start_with_windows, windows_display_name,
+};
 use netpulse::speedtest::{available_servers, run_manual_speed_test};
 use netpulse::{
-    axis_labels, build_svg_fill_path, build_svg_line_path, donut_arc_paths, format_duration,
-    nice_axis_ceiling, trend_delta,
+    axis_labels, build_svg_fill_path, build_svg_line_path, donut_arc_paths, donut_arc_slices,
+    format_duration, nice_axis_ceiling, trend_delta,
 };
 use slint::{ComponentHandle, PhysicalPosition, PhysicalSize, SharedString};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
-use tracing::{error, info};
+use std::time::Duration;
+use tracing::{error, info, warn};
 
 slint::include_modules!();
 
@@ -31,7 +35,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let log_dir = data_dir.join("logs");
     std::fs::create_dir_all(&log_dir)?;
     let file_appender = tracing_appender::rolling::daily(&log_dir, "netpulse.log");
-    let (non_blocking, _guard) = tracing_appender::non_blocking(file_appender);
+    let (non_blocking, _log_guard) = tracing_appender::non_blocking(file_appender);
     tracing_subscriber::fmt()
         .with_writer(non_blocking)
         .with_ansi(false)
@@ -41,28 +45,44 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .init();
 
-    info!("Starting NetPulse v1.0.0 — Monitor. Analyze. Understand.");
+    info!(
+        "Starting NetPulse v{} — Monitor. Analyze. Understand.",
+        env!("CARGO_PKG_VERSION")
+    );
 
     // 2. Load validated settings & open SQLite database with versioned migrations.
     let settings_path = data_dir.join("settings.json");
     let settings = Arc::new(RwLock::new(AppSettings::load_from_path(&settings_path)?));
     let db_path = data_dir.join("netpulse.db");
     let db = Database::open(&db_path)?;
-    if let Ok(ok) = db.check_integrity() {
-        info!(
+    match db.check_integrity() {
+        Ok(ok) => info!(
             "SQLite integrity check: {}",
             if ok { "OK" } else { "FAILED" }
-        );
+        ),
+        Err(e) => warn!("SQLite integrity check could not be completed: {e}"),
     }
-    let retention_days = settings.read().unwrap().retention_days;
-    let _ = db.prune_old_records(retention_days);
+    let retention_days = read_settings(&settings).retention_days;
+    if let Err(e) = db.prune_old_records(retention_days) {
+        warn!("Failed to prune expired local records: {e}");
+    }
 
-    let (today_rx, today_tx) = db.query_today_totals().unwrap_or((0, 0));
+    let (today_rx, today_tx) = match db.query_today_totals() {
+        Ok(totals) => totals,
+        Err(e) => {
+            warn!("Failed to load today's usage totals: {e}");
+            (0, 0)
+        }
+    };
     // Baseline for the honest "Data Today vs Yesterday" trend indicator.
-    let yesterday_total = db
-        .query_analytics(AnalyticsPeriod::Yesterday)
-        .map(|s| s.total_bytes)
-        .unwrap_or(0);
+    let initial_yesterday_total = match db.query_analytics(AnalyticsPeriod::Yesterday) {
+        Ok(stats) => stats.total_bytes as f64,
+        Err(e) => {
+            warn!("Failed to load yesterday's usage baseline: {e}");
+            0.0
+        }
+    };
+    let yesterday_total = Arc::new(RwLock::new(initial_yesterday_total));
 
     // 3. Start Tokio runtime, batched DB writer, notification engine, and single shared Monitor Engine.
     let rt = Arc::new(
@@ -76,29 +96,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db_writer = spawn_batch_writer(db.clone());
     let notifier = Arc::new(NotificationEngine::new(db_writer.clone()));
     let monitor = NetworkMonitorEngine::new(today_rx, today_tx);
-    monitor.spawn(
+    let monitor_state = monitor.state();
+    let shutdown_flag = monitor.shutdown_handle();
+    let monitor_handle = monitor.spawn(
         Arc::clone(&settings),
         db_writer.clone(),
         Arc::clone(&notifier),
     );
-    let shared_state = monitor.state();
-    let shutdown_flag = monitor.shutdown_handle();
 
-    // Cached public IP / ISP metadata. Fetched at most once per session (on first connectivity)
-    // plus on explicit user request — never polled continuously, honoring privacy-first design.
+    // Cached public IP / ISP metadata. Fetched at most once per session on first
+    // connectivity plus on explicit user request — never polled continuously.
     let isp_info: Arc<RwLock<Option<IpInfo>>> = Arc::new(RwLock::new(None));
-    let isp_fetched = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let isp_fetched = Arc::new(AtomicBool::new(false));
 
     // 4. Create Main Dashboard Window and Lightweight Floating Desktop Widget Window.
     let main_window = MainWindow::new()?;
     let widget_window = WidgetWindow::new()?;
 
-    // Real Windows edition detection (registry CurrentBuild, HKLM read is unprivileged).
     main_window.set_os_label(SharedString::from(windows_display_name()));
+    main_window.set_app_version(SharedString::from(format!(
+        "v{}",
+        env!("CARGO_PKG_VERSION")
+    )));
 
     // Apply initial settings to UI controls.
     {
-        let cfg = settings.read().unwrap();
+        let cfg = read_settings(&settings);
         main_window.set_speed_unit_index(cfg.speed_unit.to_index());
         main_window.set_sampling_interval_ms(cfg.sampling_interval_ms as i32);
         main_window.set_retention_days(cfg.retention_days as i32);
@@ -107,7 +130,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         main_window.set_widget_enabled(cfg.widget.enabled);
         main_window.set_widget_always_on_top(cfg.widget.always_on_top);
         main_window.set_widget_compact(cfg.widget.mode == WidgetMode::Compact);
-        main_window.set_widget_opacity(cfg.widget.opacity);
+        main_window.set_widget_opacity(cfg.widget.opacity.clamp(0.35, 1.0));
         main_window.set_widget_locked(cfg.widget.locked);
         main_window.set_widget_click_through(cfg.widget.click_through);
         main_window.set_notify_enabled(cfg.notifications.enabled);
@@ -135,30 +158,59 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .window()
             .set_position(PhysicalPosition::new(cx, cy));
         widget_window.set_compact_mode(cfg.widget.mode == WidgetMode::Compact);
-        widget_window.set_opacity_level(cfg.widget.opacity);
+        widget_window.set_opacity_level(cfg.widget.opacity.clamp(0.35, 1.0));
         widget_window.set_locked(cfg.widget.locked);
+        widget_window.set_keep_on_top(cfg.widget.always_on_top);
         if cfg.widget.enabled {
             let _ = widget_window.show();
+            schedule_widget_styles(
+                cfg.widget.always_on_top,
+                cfg.widget.opacity.clamp(0.35, 1.0),
+                cfg.widget.click_through,
+            );
         }
     }
 
     // 5. Wire live telemetry broadcast -> MainWindow + WidgetWindow (single monitoring engine).
+    let refresh_notify = Arc::new(tokio::sync::Notify::new());
+    {
+        let notify = Arc::clone(&refresh_notify);
+        main_window.on_refresh_graph(move || {
+            notify.notify_one();
+        });
+    }
+    let refresh_kick = Arc::clone(&refresh_notify);
+
     let main_weak = main_window.as_weak();
     let widget_weak = widget_window.as_weak();
-    let state_for_ui = Arc::clone(&shared_state);
+    let state_for_ui = Arc::clone(&monitor_state);
     let settings_for_ui = Arc::clone(&settings);
     let isp_for_ui = Arc::clone(&isp_info);
-    let _yesterday_for_ui = yesterday_total;
-    let mut rx = monitor.subscribe();
+    let yesterday_for_ui = Arc::clone(&yesterday_total);
+    let mut telemetry_rx = monitor.subscribe();
 
     rt.spawn(async move {
         let mut deltas_warmed = false;
 
-        while let Ok(snap) = rx.recv().await {
-            let cfg = settings_for_ui
-                .read()
-                .map(|g| g.clone())
-                .unwrap_or_default();
+        loop {
+            let snap = tokio::select! {
+                res = telemetry_rx.recv() => match res {
+                    Ok(snap) => snap,
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
+                        warn!("UI telemetry stream lagged; skipped {skipped} updates");
+                        continue;
+                    }
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                },
+                _ = refresh_notify.notified() => {
+                    match state_for_ui.latest.read() {
+                        Ok(guard) => guard.clone(),
+                        Err(poisoned) => poisoned.into_inner().clone(),
+                    }
+                }
+            };
+
+            let cfg = read_settings(&settings_for_ui);
             let (dl_val, dl_unit) = cfg.speed_unit.format_bytes_per_sec(snap.download_bps);
             let (ul_val, ul_unit) = cfg.speed_unit.format_bytes_per_sec(snap.upload_bps);
             let latency_str = snap
@@ -211,11 +263,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .map(|a| a.kind == netpulse::monitor::types::AdapterKind::Wifi)
                 .unwrap_or(false);
             let connection_label = if is_wifi {
-                match (snap.wifi_band_ghz, snap.wifi_ssid.as_ref()) {
-                    (Some(band), Some(ssid)) if !ssid.is_empty() => {
-                        format!("{adapter_type} • {band:.0} GHz — {ssid}")
-                    }
-                    (Some(band), _) => format!("{adapter_type} • {band:.0} GHz"),
+                match snap.wifi_band_ghz {
+                    Some(band) if band > 0.0 => format!("{adapter_type} • {band:.0} GHz"),
                     _ => adapter_type.clone(),
                 }
             } else {
@@ -236,18 +285,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 0
             };
 
-            let isp = isp_for_ui
-                .read()
-                .ok()
-                .and_then(|g| g.clone())
-                .map(|info| {
-                    if info.city.is_empty() {
-                        info.org
-                    } else {
-                        format!("{} ({})", info.org, info.city)
-                    }
-                })
-                .unwrap_or_else(|| "Detecting...".into());
+            let isp = match isp_for_ui.read() {
+                Ok(guard) => guard.as_ref().map(format_isp_label),
+                Err(poisoned) => poisoned.into_inner().as_ref().map(format_isp_label),
+            }
+            .unwrap_or_else(|| "Detecting...".into());
 
             // Real trend deltas: compare the newest measured half-window with the previous one.
             let series_120 = state_for_ui.graph_series(120, 60);
@@ -256,47 +298,46 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let (cur_ul_avg, prev_ul) = avg_halves(&series_120, half, 1);
             let (dl_delta, dl_up) = trend_delta(cur_dl_avg, prev_dl);
             let (ul_delta, ul_up) = trend_delta(cur_ul_avg, prev_ul);
-            // Latency: compare newest vs previous ping sample (lower is better).
+            // Latency: compare the two most recent valid ping samples (zeros mean missing).
             let lat_series = state_for_ui.latency_series(600, 60);
-            let (lat_delta, lat_up, lat_good) = match (
-                lat_series.iter().rev().find(|v| **v > 0.0),
-                lat_series
-                    .iter()
-                    .rev()
-                    .nth(1)
-                    .and_then(|v| if *v > 0.0 { Some(*v) } else { None }),
-            ) {
+            let mut valid_latency = lat_series.iter().copied().filter(|v| *v > 0.0).rev();
+            let (lat_delta, lat_up, lat_good) = match (valid_latency.next(), valid_latency.next()) {
                 (Some(cur), Some(prev)) => {
-                    let (d, up) = trend_delta(*cur, prev);
+                    let (d, up) = trend_delta(cur, prev);
                     (d, up, !up) // For latency, down is good
                 }
                 _ => (0, true, true),
             };
-            // Data Today vs the same metric yesterday (real DB value).
-            let (data_delta, data_up) = if yesterday_total > 0 {
-                trend_delta(total_today as f64, yesterday_total as f64)
+            // Data Today vs yesterday's real SQLite total (refreshed on date rollover).
+            let yesterday_bytes = match yesterday_for_ui.read() {
+                Ok(guard) => *guard,
+                Err(poisoned) => *poisoned.into_inner(),
+            };
+            let (data_delta, data_up) = if yesterday_bytes > 0.0 {
+                trend_delta(total_today as f64, yesterday_bytes)
             } else {
                 (0, true)
             };
 
             let dl_good = dl_delta >= 0;
             let ul_good = ul_delta >= 0;
-            let dl_delta_text = if deltas_warmed {
+            let deltas_ready = deltas_warmed;
+            let dl_delta_text = if deltas_ready && dl_delta != 0 {
                 format!("{dl_delta:+}%")
             } else {
                 String::new()
             };
-            let ul_delta_text = if deltas_warmed {
+            let ul_delta_text = if deltas_ready && ul_delta != 0 {
                 format!("{ul_delta:+}%")
             } else {
                 String::new()
             };
-            let lat_delta_text = if deltas_warmed {
+            let lat_delta_text = if deltas_ready && lat_delta != 0 {
                 format!("{lat_delta:+}%")
             } else {
                 String::new()
             };
-            let data_delta_text = if deltas_warmed {
+            let data_delta_text = if deltas_ready && data_delta != 0 {
                 format!("{data_delta:+}%")
             } else {
                 String::new()
@@ -308,6 +349,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let widget_w = widget_weak.clone();
             let last_updated = Local::now().format("%H:%M:%S").to_string();
             let conn_dur = format_duration(snap.connection_duration_secs);
+            let data_today_text = format_bytes(total_today);
+            let today_download_text = format_bytes(snap.today_rx_bytes);
+            let today_upload_text = format_bytes(snap.today_tx_bytes);
+            let slices = donut_arc_slices(dl_pct as f64 / 100.0);
+            let (donut_dl, donut_ul) = donut_arc_paths(dl_pct as f64 / 100.0);
+            let usage_dl_today = today_download_text.clone();
+            let usage_ul_today = today_upload_text.clone();
+            let usage_total_today = data_today_text.clone();
+            let widget_dl_text = format!("{dl_val} {dl_unit}");
+            let widget_ul_text = format!("{ul_val} {ul_unit}");
+            let widget_latency_text = format!("{latency_str} ms");
+            let widget_today_text = data_today_text.clone();
+            let widget_adapter = adapter_name.clone();
+            let internet_connected = snap.internet_reachable;
+            let speed_unit = cfg.speed_unit;
 
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(mw) = main_w.upgrade() {
@@ -329,14 +385,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let ceiling = nice_axis_ceiling(peak);
                     let labels = axis_labels(ceiling);
 
-                    // Sparklines from real measurement series (per-card true scale).
-                    let spark = |pts: &[f64]| -> String {
+                    // Smooth glowing sparklines from real measurement series (per-card true scale).
+                    let spark = |pts: &[f64]| -> (String, String) {
                         let p = pts.iter().copied().fold(0.0_f64, f64::max).max(1.0);
-                        build_svg_line_path(pts, p, 150.0, 34.0)
+                        (
+                            build_svg_line_path(pts, p, 320.0, 60.0),
+                            build_svg_fill_path(pts, p, 320.0, 60.0),
+                        )
                     };
                     let spark_series = state_clone.graph_series(300, 40);
-                    let dl_spark: Vec<f64> = spark_series.iter().map(|(d, _)| *d).collect();
-                    let ul_spark: Vec<f64> = spark_series.iter().map(|(_, u)| *u).collect();
+                    let dl_spark_pts: Vec<f64> = spark_series.iter().map(|(d, _)| *d).collect();
+                    let ul_spark_pts: Vec<f64> = spark_series.iter().map(|(_, u)| *u).collect();
                     // Data Today sparkline: cumulative transferred bytes across the window (real).
                     let mut cum = Vec::with_capacity(spark_series.len());
                     let mut acc = 0.0_f64;
@@ -344,24 +403,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         acc += d + u;
                         cum.push(acc);
                     }
-                    let lat_spark: Vec<f64> = state_clone.latency_series(600, 40);
-                    let conn_spark: Vec<f64> = state_clone.latency_series(600, 64);
+                    let lat_spark_pts = state_clone.latency_series(600, 40);
+                    let conn_spark_pts = state_clone.latency_series(600, 64);
 
-                    let (donut_dl, donut_ul) = donut_arc_paths(dl_pct as f64 / 100.0);
+                    let (dl_spark, dl_spark_fill) = spark(&dl_spark_pts);
+                    let (ul_spark, ul_spark_fill) = spark(&ul_spark_pts);
+                    let (lat_spark, lat_spark_fill) = spark(&lat_spark_pts);
+                    let (data_spark, data_spark_fill) = spark(&cum);
+                    let conn_peak = conn_spark_pts
+                        .iter()
+                        .copied()
+                        .fold(0.0_f64, f64::max)
+                        .max(1.0);
+                    let conn_spark = build_svg_line_path(&conn_spark_pts, conn_peak, 240.0, 44.0);
+                    let conn_spark_fill =
+                        build_svg_fill_path(&conn_spark_pts, conn_peak, 240.0, 44.0);
 
                     mw.set_download_speed(SharedString::from(dl_val.as_str()));
                     mw.set_download_unit(SharedString::from(dl_unit));
                     mw.set_upload_speed(SharedString::from(ul_val.as_str()));
                     mw.set_upload_unit(SharedString::from(ul_unit));
                     mw.set_latency_text(SharedString::from(latency_str.as_str()));
-                    mw.set_data_today_text(SharedString::from(format_bytes(total_today)));
-                    mw.set_today_download_text(SharedString::from(format_bytes(
-                        snap.today_rx_bytes,
-                    )));
-                    mw.set_today_upload_text(SharedString::from(format_bytes(snap.today_tx_bytes)));
+                    mw.set_data_today_text(SharedString::from(data_today_text.as_str()));
+                    mw.set_today_download_text(SharedString::from(today_download_text.as_str()));
+                    mw.set_today_upload_text(SharedString::from(today_upload_text.as_str()));
                     mw.set_download_share_pct(dl_pct);
                     mw.set_upload_share_pct(ul_pct);
-                    mw.set_internet_connected(snap.internet_reachable);
+                    mw.set_internet_connected(internet_connected);
                     mw.set_adapter_name(SharedString::from(adapter_name.as_str()));
                     mw.set_adapter_type(SharedString::from(adapter_type.as_str()));
                     mw.set_ip_address(SharedString::from(ipv4.as_str()));
@@ -386,16 +454,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     mw.set_data_delta_text(SharedString::from(data_delta_text.as_str()));
                     mw.set_data_delta_up(data_up);
                     mw.set_data_delta_good(data_delta >= 0);
-                    mw.set_dl_spark_path(SharedString::from(spark(&dl_spark)));
-                    mw.set_ul_spark_path(SharedString::from(spark(&ul_spark)));
-                    mw.set_lat_spark_path(SharedString::from(spark(&lat_spark)));
-                    mw.set_data_spark_path(SharedString::from(spark(&cum)));
-                    mw.set_conn_spark_path(SharedString::from(build_svg_line_path(
-                        &conn_spark,
-                        conn_spark.iter().copied().fold(1.0_f64, f64::max).max(1.0),
-                        240.0,
-                        44.0,
-                    )));
+                    mw.set_dl_spark_path(SharedString::from(dl_spark.as_str()));
+                    mw.set_dl_spark_fill_path(SharedString::from(dl_spark_fill.as_str()));
+                    mw.set_ul_spark_path(SharedString::from(ul_spark.as_str()));
+                    mw.set_ul_spark_fill_path(SharedString::from(ul_spark_fill.as_str()));
+                    mw.set_lat_spark_path(SharedString::from(lat_spark.as_str()));
+                    mw.set_lat_spark_fill_path(SharedString::from(lat_spark_fill.as_str()));
+                    mw.set_data_spark_path(SharedString::from(data_spark.as_str()));
+                    mw.set_data_spark_fill_path(SharedString::from(data_spark_fill.as_str()));
+                    mw.set_conn_spark_path(SharedString::from(conn_spark.as_str()));
+                    mw.set_conn_spark_fill_path(SharedString::from(conn_spark_fill.as_str()));
                     mw.set_dl_graph_path(SharedString::from(build_svg_line_path(
                         &dl_pts, ceiling, 640.0, 200.0,
                     )));
@@ -414,83 +482,194 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     mw.set_label_25(SharedString::from(labels[3].as_str()));
                     mw.set_donut_dl_path(SharedString::from(donut_dl.as_str()));
                     mw.set_donut_ul_path(SharedString::from(donut_ul.as_str()));
-                    mw.set_donut_total_text(SharedString::from(format_bytes(total_today)));
-                    mw.set_donut_dl_text(SharedString::from(format_bytes(snap.today_rx_bytes)));
-                    mw.set_donut_ul_text(SharedString::from(format_bytes(snap.today_tx_bytes)));
+                    mw.set_donut_slice_0(SharedString::from(slices[0].as_str()));
+                    mw.set_donut_slice_1(SharedString::from(slices[1].as_str()));
+                    mw.set_donut_slice_2(SharedString::from(slices[2].as_str()));
+                    mw.set_donut_slice_3(SharedString::from(slices[3].as_str()));
+                    mw.set_donut_slice_4(SharedString::from(slices[4].as_str()));
+                    mw.set_donut_total_text(SharedString::from(data_today_text.as_str()));
+                    mw.set_donut_dl_text(SharedString::from(today_download_text.as_str()));
+                    mw.set_donut_ul_text(SharedString::from(today_upload_text.as_str()));
 
-                    // Status bar averages: real means over the last measured minute.
+                    if mw.get_usage_tab() == 0 {
+                        mw.set_usage_dl_text(SharedString::from(usage_dl_today.as_str()));
+                        mw.set_usage_ul_text(SharedString::from(usage_ul_today.as_str()));
+                        mw.set_usage_total_text(SharedString::from(usage_total_today.as_str()));
+                    }
+
+                    // Status bar averages: real means over the last measured minute,
+                    // formatted in the user's configured speed unit.
                     let series_60 = state_clone.graph_series(60, 60);
-                    let avg_dl = series_60.iter().map(|(d, _)| d).sum::<f64>()
-                        / series_60.len().max(1) as f64;
-                    let avg_ul = series_60.iter().map(|(_, u)| u).sum::<f64>()
-                        / series_60.len().max(1) as f64;
-                    let (_, unit) = SpeedUnit::Mbps.format_bytes_per_sec(0.0);
+                    let avg_dl = if series_60.is_empty() {
+                        0.0
+                    } else {
+                        series_60.iter().map(|(d, _)| d).sum::<f64>() / series_60.len() as f64
+                    };
+                    let avg_ul = if series_60.is_empty() {
+                        0.0
+                    } else {
+                        series_60.iter().map(|(_, u)| u).sum::<f64>() / series_60.len() as f64
+                    };
+                    let (avg_dl_val, avg_dl_unit) = speed_unit.format_bytes_per_sec(avg_dl);
+                    let (avg_ul_val, avg_ul_unit) = speed_unit.format_bytes_per_sec(avg_ul);
                     mw.set_avg_download_text(SharedString::from(format!(
-                        "{:.1} {unit}",
-                        (avg_dl * 8.0) / 1_000_000.0
+                        "{avg_dl_val} {avg_dl_unit}"
                     )));
                     mw.set_avg_upload_text(SharedString::from(format!(
-                        "{:.1} {unit}",
-                        (avg_ul * 8.0) / 1_000_000.0
+                        "{avg_ul_val} {avg_ul_unit}"
                     )));
                 }
 
                 if let Some(ww) = widget_w.upgrade() {
-                    ww.set_download_text(SharedString::from(format!("{dl_val} {dl_unit}")));
-                    ww.set_upload_text(SharedString::from(format!("{ul_val} {ul_unit}")));
-                    ww.set_latency_text(SharedString::from(format!("{latency_str} ms")));
-                    ww.set_today_total_text(SharedString::from(format_bytes(total_today)));
-                    ww.set_connected(snap.internet_reachable);
-                    ww.set_adapter_label(SharedString::from(adapter_name));
+                    ww.set_download_text(SharedString::from(widget_dl_text.as_str()));
+                    ww.set_upload_text(SharedString::from(widget_ul_text.as_str()));
+                    ww.set_latency_text(SharedString::from(widget_latency_text.as_str()));
+                    ww.set_today_total_text(SharedString::from(widget_today_text.as_str()));
+                    ww.set_connected(internet_connected);
+                    ww.set_adapter_label(SharedString::from(widget_adapter.as_str()));
                 }
             });
         }
     });
+    // Draw the first frame from the real snapshot immediately instead of waiting for the next tick.
+    refresh_kick.notify_one();
 
-    // Auto-fetch ISP metadata once per session when internet first becomes reachable
-    // (single request, cached; never polled — see About page privacy note).
+    // Refresh yesterday's baseline whenever the local calendar date rolls over.
     {
-        let isp_c = Arc::clone(&isp_info);
-        let fetched_c = Arc::clone(&isp_fetched);
-        let mw_weak = main_window.as_weak();
-        let state_c = Arc::clone(&shared_state);
+        let yesterday_c = Arc::clone(&yesterday_total);
+        let db_c = db.clone();
+        let shutdown_c = Arc::clone(&shutdown_flag);
         rt.spawn(async move {
+            let mut last_date = Local::now().date_naive();
             loop {
-                tokio::time::sleep(std::time::Duration::from_secs(15)).await;
-                if fetched_c.load(std::sync::atomic::Ordering::Relaxed) {
+                tokio::time::sleep(Duration::from_secs(30)).await;
+                if shutdown_c.load(Ordering::Relaxed) {
                     break;
                 }
-                let reachable = state_c
-                    .latest
-                    .read()
-                    .map(|g| g.internet_reachable)
-                    .unwrap_or(false);
-                if reachable {
-                    fetched_c.store(true, std::sync::atomic::Ordering::Relaxed);
-                    if let Ok(info) = fetch_public_ip_info().await {
-                        let org = info.org.clone();
-                        *isp_c.write().unwrap() = Some(info);
-                        let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(w) = mw_weak.upgrade() {
-                                w.set_isp_name(SharedString::from(org.as_str()));
-                            }
-                        });
-                    }
-                    break;
+                let today = Local::now().date_naive();
+                if today == last_date {
+                    continue;
+                }
+                last_date = today;
+                let db_inner = db_c.clone();
+                let result = tokio::task::spawn_blocking(move || {
+                    db_inner
+                        .query_analytics(AnalyticsPeriod::Yesterday)
+                        .map(|s| s.total_bytes as f64)
+                })
+                .await;
+                match result {
+                    Ok(Ok(total)) => match yesterday_c.write() {
+                        Ok(mut guard) => *guard = total,
+                        Err(poisoned) => *poisoned.into_inner() = total,
+                    },
+                    Ok(Err(e)) => warn!("Failed to refresh yesterday's usage baseline: {e}"),
+                    Err(e) => warn!("Yesterday baseline refresh task failed: {e}"),
                 }
             }
         });
     }
 
-    // 6. Wire Diagnostics callbacks (Real Ping, DNS, IP Lookup, Troubleshooting).
+    // Auto-fetch ISP metadata once per session when internet first becomes reachable.
+    // The fetched flag is only set after a successful response; failures retry politely.
+    {
+        let isp_c = Arc::clone(&isp_info);
+        let fetched_c = Arc::clone(&isp_fetched);
+        let mw_weak = main_window.as_weak();
+        let state_c = Arc::clone(&monitor_state);
+        rt.spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(15)).await;
+                if fetched_c.load(Ordering::Relaxed) {
+                    break;
+                }
+                let reachable = match state_c.latest.read() {
+                    Ok(guard) => guard.internet_reachable,
+                    Err(poisoned) => poisoned.into_inner().internet_reachable,
+                };
+                if !reachable {
+                    continue;
+                }
+                match fetch_public_ip_info().await {
+                    Ok(info) => {
+                        let label = format_isp_label(&info);
+                        match isp_c.write() {
+                            Ok(mut guard) => *guard = Some(info),
+                            Err(poisoned) => *poisoned.into_inner() = Some(info),
+                        }
+                        fetched_c.store(true, Ordering::Relaxed);
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(w) = mw_weak.upgrade() {
+                                w.set_isp_name(SharedString::from(label));
+                            }
+                        });
+                        break;
+                    }
+                    Err(e) => {
+                        warn!("Automatic ISP lookup failed; will retry later: {e}");
+                        tokio::time::sleep(Duration::from_secs(45)).await;
+                    }
+                }
+            }
+        });
+    }
+
+    // 6. Window controls (custom frameless title bar).
+    {
+        let mw_weak = main_window.as_weak();
+        main_window.on_minimize_window(move || {
+            if let Some(w) = mw_weak.upgrade() {
+                w.window().set_minimized(true);
+            }
+        });
+    }
+    {
+        let mw_weak = main_window.as_weak();
+        main_window.on_maximize_window(move || {
+            if let Some(w) = mw_weak.upgrade() {
+                let next = !w.get_window_maximized();
+                w.set_window_maximized(next);
+                w.window().set_maximized(next);
+            }
+        });
+    }
+    {
+        let mw_weak = main_window.as_weak();
+        let settings_c = Arc::clone(&settings);
+        main_window.on_close_window(move || {
+            if read_settings(&settings_c).minimize_to_tray_on_close {
+                if let Some(w) = mw_weak.upgrade() {
+                    w.window().set_minimized(true);
+                }
+            } else {
+                let _ = slint::quit_event_loop();
+            }
+        });
+    }
+
+    // 7. Wire Diagnostics callbacks (Real Ping, DNS, IP Lookup, Troubleshooting).
     {
         let mw_weak = main_window.as_weak();
         let rt_c = Arc::clone(&rt);
         main_window.on_run_ping_test(move |target| {
-            let target_s = target.to_string();
+            let target_s = target.trim().to_string();
+            if target_s.is_empty() {
+                if let Some(w) = mw_weak.upgrade() {
+                    w.set_diagnostics_output(SharedString::from(
+                        "Enter a hostname or IP address to ping.",
+                    ));
+                }
+                return;
+            }
+            if let Some(w) = mw_weak.upgrade() {
+                w.set_diagnostics_output(SharedString::from(format!(
+                    "Running 4 ICMP probes to {target_s}..."
+                )));
+            }
             let mw = mw_weak.clone();
             rt_c.spawn(async move {
-                let res = tokio::task::spawn_blocking(move || run_ping_series(&target_s, 4, 2000)).await;
+                let res =
+                    tokio::task::spawn_blocking(move || run_ping_series(&target_s, 4, 2000)).await;
                 let output = match res {
                     Ok(Ok(s)) => format!(
                         "Ping {} ({}) — Sent: {}, Received: {}, Loss: {:.1}%\nMin: {:.1} ms | Avg: {:.1} ms | Max: {:.1} ms | Jitter: {:.1} ms",
@@ -520,7 +699,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mw_weak = main_window.as_weak();
         let rt_c = Arc::clone(&rt);
         main_window.on_run_dns_lookup(move |host| {
-            let host_s = host.to_string();
+            let host_s = host.trim().to_string();
+            if host_s.is_empty() {
+                if let Some(w) = mw_weak.upgrade() {
+                    w.set_diagnostics_output(SharedString::from(
+                        "Enter a hostname for DNS lookup.",
+                    ));
+                }
+                return;
+            }
+            if let Some(w) = mw_weak.upgrade() {
+                w.set_diagnostics_output(SharedString::from(format!("Resolving {host_s} ...")));
+            }
             let mw = mw_weak.clone();
             rt_c.spawn(async move {
                 let res = tokio::task::spawn_blocking(move || lookup_dns(&host_s)).await;
@@ -553,10 +743,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mw_weak = main_window.as_weak();
         let rt_c = Arc::clone(&rt);
         let isp_c = Arc::clone(&isp_info);
+        let fetched_c = Arc::clone(&isp_fetched);
         main_window.on_run_ip_lookup(move || {
             let mw = mw_weak.clone();
             let isp_inner = Arc::clone(&isp_c);
-            if let Some(w) = mw.upgrade() {
+            let fetched_inner = Arc::clone(&fetched_c);
+            if let Some(w) = mw_weak.upgrade() {
                 w.set_diagnostics_output(SharedString::from(
                     "IP Lookup running against ipinfo.io (single on-demand request)...",
                 ));
@@ -567,8 +759,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if let Some(w) = mw.upgrade() {
                         match res {
                             Ok(info) => {
-                                *isp_inner.write().unwrap() = Some(info.clone());
-                                w.set_isp_name(SharedString::from(info.org.as_str()));
+                                let label = format_isp_label(&info);
+                                match isp_inner.write() {
+                                    Ok(mut guard) => *guard = Some(info.clone()),
+                                    Err(poisoned) => *poisoned.into_inner() = Some(info.clone()),
+                                }
+                                fetched_inner.store(true, Ordering::Relaxed);
+                                w.set_isp_name(SharedString::from(label.as_str()));
                                 w.set_diagnostics_output(SharedString::from(format!(
                                     "IP Lookup result (ipinfo.io):\nPublic IP: {}\nISP/Org: {}\nLocation: {}, {}, {}",
                                     info.ip, info.org, info.city, info.region, info.country
@@ -588,23 +785,40 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     {
         let mw_weak = main_window.as_weak();
-        let state_c = Arc::clone(&shared_state);
+        let state_c = Arc::clone(&monitor_state);
         let rt_c = Arc::clone(&rt);
         main_window.on_run_troubleshooter(move || {
             let mw = mw_weak.clone();
-            let active = state_c.latest.read().ok().and_then(|g| g.active_adapter.clone());
+            let active = match state_c.latest.read() {
+                Ok(guard) => guard.active_adapter.clone(),
+                Err(poisoned) => poisoned.into_inner().active_adapter.clone(),
+            };
+            if let Some(w) = mw_weak.upgrade() {
+                w.set_diagnostics_output(SharedString::from(
+                    "Running connectivity audit (adapter, gateway, internet, DNS)...",
+                ));
+            }
             rt_c.spawn(async move {
-                let report = tokio::task::spawn_blocking(move || run_troubleshooting(active.as_ref())).await;
+                let report =
+                    tokio::task::spawn_blocking(move || run_troubleshooting(active.as_ref()))
+                        .await;
                 let text = match report {
-                    Ok(r) => format!(
-                        "Connectivity Audit: {}\nAdapter Up: {} | Gateway: {} | DNS: {} | Internet: {}\n{}",
-                        r.summary,
-                        r.adapter_up,
-                        r.gateway_reachable,
-                        r.dns_working,
-                        r.internet_reachable,
-                        r.recommendations.join("\n")
-                    ),
+                    Ok(r) => {
+                        let recommendations = if r.recommendations.is_empty() {
+                            "No corrective action required.".to_string()
+                        } else {
+                            r.recommendations.join("\n")
+                        };
+                        format!(
+                            "Connectivity Audit: {}\nAdapter Up: {} | Gateway: {} | DNS: {} | Internet: {}\n{}",
+                            r.summary,
+                            r.adapter_up,
+                            r.gateway_reachable,
+                            r.dns_working,
+                            r.internet_reachable,
+                            recommendations
+                        )
+                    }
                     Err(e) => format!("Troubleshooter error: {e}"),
                 };
                 let _ = slint::invoke_from_event_loop(move || {
@@ -616,28 +830,43 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
-    // 7. Wire Manual Speed Test callback (explicitly triggered by user only).
+    // 8. Wire Manual Speed Test callback (explicitly triggered by user only).
     {
         let mw_weak = main_window.as_weak();
         let rt_c = Arc::clone(&rt);
         let db_c = db.clone();
-        let state_c = Arc::clone(&shared_state);
+        let state_c = Arc::clone(&monitor_state);
         main_window.on_start_speed_test(move |server_idx| {
             let mw = mw_weak.clone();
             let db_inner = db_c.clone();
-            let iface = state_c
-                .latest
-                .read()
-                .ok()
-                .and_then(|g| g.active_adapter.as_ref().map(|a| a.name.clone()))
-                .unwrap_or_else(|| "Unknown".into());
+            let iface = match state_c.latest.read() {
+                Ok(guard) => guard
+                    .active_adapter
+                    .as_ref()
+                    .map(|a| a.name.clone())
+                    .unwrap_or_else(|| "Unknown".into()),
+                Err(poisoned) => poisoned
+                    .into_inner()
+                    .active_adapter
+                    .as_ref()
+                    .map(|a| a.name.clone())
+                    .unwrap_or_else(|| "Unknown".into()),
+            };
             let servers = available_servers();
-            let server = servers
-                .get(server_idx as usize)
-                .cloned()
-                .unwrap_or_else(|| servers[0].clone());
+            let server = usize::try_from(server_idx)
+                .ok()
+                .and_then(|idx| servers.get(idx).cloned())
+                .or_else(|| servers.first().cloned());
+            let Some(server) = server else {
+                if let Some(w) = mw_weak.upgrade() {
+                    w.set_speed_test_status(SharedString::from(
+                        "No speed test servers are configured.",
+                    ));
+                }
+                return;
+            };
 
-            if let Some(w) = mw.upgrade() {
+            if let Some(w) = mw_weak.upgrade() {
                 w.set_speed_test_running(true);
                 w.set_speed_test_status(SharedString::from(format!(
                     "Testing against {} ({})...",
@@ -647,12 +876,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             rt_c.spawn(async move {
                 let res = run_manual_speed_test(&server, iface).await;
+                let insert_error: Option<String> = match &res {
+                    Ok(result) => {
+                        let row = result.clone();
+                        let db_task = db_inner.clone();
+                        match tokio::task::spawn_blocking(move || db_task.insert_speed_test(&row))
+                            .await
+                        {
+                            Ok(Ok(())) => None,
+                            Ok(Err(e)) => Some(e.to_string()),
+                            Err(e) => Some(e.to_string()),
+                        }
+                    }
+                    Err(_) => None,
+                };
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(w) = mw.upgrade() {
                         w.set_speed_test_running(false);
                         match res {
                             Ok(r) => {
-                                let _ = db_inner.insert_speed_test(&r);
                                 w.set_speed_test_dl(SharedString::from(format!(
                                     "{:.2} Mbps",
                                     r.download_mbps
@@ -669,10 +911,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     "{:.1} ms",
                                     r.jitter_ms
                                 )));
-                                w.set_speed_test_status(SharedString::from(format!(
-                                    "Completed via {}. Method: {}",
-                                    r.server_name, r.method
-                                )));
+                                let status = if let Some(err) = insert_error {
+                                    format!(
+                                        "Completed via {}. Method: {} (history save failed: {err})",
+                                        r.server_name, r.method
+                                    )
+                                } else {
+                                    format!("Completed via {}. Method: {}", r.server_name, r.method)
+                                };
+                                w.set_speed_test_status(SharedString::from(status));
                             }
                             Err(e) => {
                                 w.set_speed_test_status(SharedString::from(format!(
@@ -686,10 +933,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
-    // 8. Wire Historical Analytics queries (Today, Yesterday, 7d, 30d, Current/Prev Month, Current/Prev Year, Custom).
+    // 9. Wire Historical Analytics queries (Today, Yesterday, 7d, 30d, Current/Prev Month, Current/Prev Year, Custom).
+    let analytics_seq = Arc::new(AtomicU64::new(0));
     {
         let mw_weak = main_window.as_weak();
         let db_c = db.clone();
+        let settings_c = Arc::clone(&settings);
+        let rt_c = Arc::clone(&rt);
+        let seq_c = Arc::clone(&analytics_seq);
         main_window.on_select_analytics_period(move |period_idx, custom_start, custom_end| {
             let period = match period_idx {
                 0 => AnalyticsPeriod::Today,
@@ -701,72 +952,171 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 6 => AnalyticsPeriod::CurrentYear,
                 7 => AnalyticsPeriod::PreviousYear,
                 _ => {
-                    let s = NaiveDate::parse_from_str(custom_start.as_str(), "%Y-%m-%d")
-                        .unwrap_or_else(|_| Local::now().date_naive());
-                    let e = NaiveDate::parse_from_str(custom_end.as_str(), "%Y-%m-%d")
-                        .unwrap_or_else(|_| Local::now().date_naive());
-                    AnalyticsPeriod::Custom { start: s, end: e }
+                    let start = match NaiveDate::parse_from_str(custom_start.trim(), "%Y-%m-%d") {
+                        Ok(d) => d,
+                        Err(_) => {
+                            if let Some(w) = mw_weak.upgrade() {
+                                w.set_stat_range_label(SharedString::from(
+                                    "Invalid custom start date (expected YYYY-MM-DD)",
+                                ));
+                            }
+                            return;
+                        }
+                    };
+                    let end = match NaiveDate::parse_from_str(custom_end.trim(), "%Y-%m-%d") {
+                        Ok(d) => d,
+                        Err(_) => {
+                            if let Some(w) = mw_weak.upgrade() {
+                                w.set_stat_range_label(SharedString::from(
+                                    "Invalid custom end date (expected YYYY-MM-DD)",
+                                ));
+                            }
+                            return;
+                        }
+                    };
+                    if start > end {
+                        if let Some(w) = mw_weak.upgrade() {
+                            w.set_stat_range_label(SharedString::from(
+                                "Invalid range: start date must be on or before end date",
+                            ));
+                        }
+                        return;
+                    }
+                    AnalyticsPeriod::Custom { start, end }
                 }
             };
-            if let Ok(stats) = db_c.query_analytics(period) {
-                if let Some(w) = mw_weak.upgrade() {
-                    w.set_stat_range_label(SharedString::from(format!(
-                        "{} to {}",
-                        stats.start_date, stats.end_date
-                    )));
-                    w.set_stat_rx_text(SharedString::from(format_bytes(stats.rx_bytes)));
-                    w.set_stat_tx_text(SharedString::from(format_bytes(stats.tx_bytes)));
-                    w.set_stat_total_text(SharedString::from(format_bytes(stats.total_bytes)));
-                    w.set_stat_avg_dl_text(SharedString::from(format!(
-                        "{:.1} Mbps",
-                        (stats.avg_download_bps * 8.0) / 1_000_000.0
-                    )));
-                    w.set_stat_max_dl_text(SharedString::from(format!(
-                        "{:.1} Mbps",
-                        (stats.max_download_bps * 8.0) / 1_000_000.0
-                    )));
-                    w.set_stat_avg_ping_text(SharedString::from(
-                        stats
-                            .avg_latency_ms
-                            .map(|m| format!("{m:.1} ms"))
-                            .unwrap_or_else(|| "--".into()),
-                    ));
-                    w.set_stat_peak_hour_text(SharedString::from(
-                        stats
-                            .peak_hour
-                            .map(|h| format!("{h:02}:00 ({})", format_bytes(stats.peak_hour_bytes)))
-                            .unwrap_or_else(|| "No data".into()),
-                    ));
-                }
-            }
+            let request_id = seq_c.fetch_add(1, Ordering::SeqCst) + 1;
+            let speed_unit = read_settings(&settings_c).speed_unit;
+            let mw = mw_weak.clone();
+            let db_inner = db_c.clone();
+            let seq_inner = Arc::clone(&seq_c);
+            rt_c.spawn(async move {
+                let result =
+                    tokio::task::spawn_blocking(move || db_inner.query_analytics(period)).await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    if seq_inner.load(Ordering::SeqCst) != request_id {
+                        return;
+                    }
+                    let Some(w) = mw.upgrade() else {
+                        return;
+                    };
+                    match result {
+                        Ok(Ok(stats)) => {
+                            w.set_stat_range_label(SharedString::from(format!(
+                                "{} to {}",
+                                stats.start_date, stats.end_date
+                            )));
+                            w.set_stat_rx_text(SharedString::from(format_bytes(stats.rx_bytes)));
+                            w.set_stat_tx_text(SharedString::from(format_bytes(stats.tx_bytes)));
+                            w.set_stat_total_text(SharedString::from(format_bytes(
+                                stats.total_bytes,
+                            )));
+                            w.set_stat_avg_dl_text(SharedString::from(format_speed(
+                                speed_unit,
+                                stats.avg_download_bps,
+                            )));
+                            w.set_stat_max_dl_text(SharedString::from(format_speed(
+                                speed_unit,
+                                stats.max_download_bps,
+                            )));
+                            w.set_stat_avg_ping_text(SharedString::from(
+                                stats
+                                    .avg_latency_ms
+                                    .map(|m| format!("{m:.1} ms"))
+                                    .unwrap_or_else(|| "--".into()),
+                            ));
+                            w.set_stat_peak_hour_text(SharedString::from(
+                                stats
+                                    .peak_hour
+                                    .map(|h| {
+                                        format!(
+                                            "{h:02}:00 ({})",
+                                            format_bytes(stats.peak_hour_bytes)
+                                        )
+                                    })
+                                    .unwrap_or_else(|| "No data".into()),
+                            ));
+                        }
+                        Ok(Err(e)) => {
+                            w.set_stat_range_label(SharedString::from(format!(
+                                "Query failed: {e}"
+                            )));
+                        }
+                        Err(e) => {
+                            w.set_stat_range_label(SharedString::from(format!(
+                                "Query task failed: {e}"
+                            )));
+                        }
+                    }
+                });
+            });
         });
     }
 
-    // Dashboard mini statistics card: Today / This Week / This Month backed by real SQLite rows.
+    // Dashboard statistics card: Today / This Week / This Month backed by real SQLite rows.
     {
         let mw_weak = main_window.as_weak();
         let db_c = db.clone();
+        let state_c = Arc::clone(&monitor_state);
+        let rt_c = Arc::clone(&rt);
         main_window.on_select_usage_tab(move |tab| {
-            let period = match tab {
-                0 => AnalyticsPeriod::Today,
-                1 => AnalyticsPeriod::Last7Days,
-                _ => AnalyticsPeriod::CurrentMonth,
-            };
-            if let Ok(stats) = db_c.query_analytics(period) {
+            if tab == 0 {
+                let snap = match state_c.latest.read() {
+                    Ok(guard) => guard.clone(),
+                    Err(poisoned) => poisoned.into_inner().clone(),
+                };
+                let rx = snap.today_rx_bytes;
+                let tx = snap.today_tx_bytes;
                 if let Some(w) = mw_weak.upgrade() {
-                    w.set_usage_dl_text(SharedString::from(format_bytes(stats.rx_bytes)));
-                    w.set_usage_ul_text(SharedString::from(format_bytes(stats.tx_bytes)));
-                    w.set_usage_total_text(SharedString::from(format_bytes(stats.total_bytes)));
+                    w.set_usage_dl_text(SharedString::from(format_bytes(rx)));
+                    w.set_usage_ul_text(SharedString::from(format_bytes(tx)));
+                    w.set_usage_total_text(SharedString::from(format_bytes(rx.saturating_add(tx))));
                 }
+                return;
             }
+            let period = if tab == 1 {
+                AnalyticsPeriod::Last7Days
+            } else {
+                AnalyticsPeriod::CurrentMonth
+            };
+            let mw = mw_weak.clone();
+            let db_inner = db_c.clone();
+            rt_c.spawn(async move {
+                let result =
+                    tokio::task::spawn_blocking(move || db_inner.query_analytics(period)).await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(w) = mw.upgrade() else {
+                        return;
+                    };
+                    if w.get_usage_tab() != tab {
+                        return;
+                    }
+                    match result {
+                        Ok(Ok(stats)) => {
+                            w.set_usage_dl_text(SharedString::from(format_bytes(stats.rx_bytes)));
+                            w.set_usage_ul_text(SharedString::from(format_bytes(stats.tx_bytes)));
+                            w.set_usage_total_text(SharedString::from(format_bytes(
+                                stats.total_bytes,
+                            )));
+                        }
+                        Ok(Err(e)) => {
+                            w.set_usage_total_text(SharedString::from(format!("Error: {e}")));
+                        }
+                        Err(e) => {
+                            w.set_usage_total_text(SharedString::from(format!("Task error: {e}")));
+                        }
+                    }
+                });
+            });
         });
     }
 
-    // 9. Wire Export & Backup/Restore callbacks (backed strictly by SQLite).
+    // 10. Wire Export & Backup callbacks (backed strictly by SQLite, off the UI thread).
     {
         let mw_weak = main_window.as_weak();
         let db_c = db.clone();
         let settings_c = Arc::clone(&settings);
+        let rt_c = Arc::clone(&rt);
         main_window.on_export_report(move |format_kind, period_idx| {
             let period = match period_idx {
                 0 => AnalyticsPeriod::Today,
@@ -778,33 +1128,37 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 1 => "monthly",
                 _ => "yearly",
             };
-            let dir = PathBuf::from(&settings_c.read().unwrap().default_export_dir);
-            let stamp = Local::now().format("%Y%m%d_%H%M%S");
-            let res = if format_kind.as_str() == "csv" {
-                export_period_csv(
-                    &db_c,
-                    period,
-                    dir.join(format!("netpulse_{label}_{stamp}.csv")),
-                )
-            } else {
-                export_period_json(
-                    &db_c,
-                    period,
-                    label,
-                    dir.join(format!("netpulse_{label}_{stamp}.json")),
-                )
-            };
+            let is_csv = format_kind.as_str() == "csv";
+            let dir = PathBuf::from(read_settings(&settings_c).default_export_dir);
             if let Some(w) = mw_weak.upgrade() {
-                match res {
-                    Ok(p) => w.set_export_status(SharedString::from(format!(
-                        "Exported report to {}",
-                        p.display()
-                    ))),
-                    Err(e) => {
-                        w.set_export_status(SharedString::from(format!("Export failed: {e}")))
-                    }
-                }
+                w.set_export_status(SharedString::from("Generating report from SQLite..."));
             }
+            let mw = mw_weak.clone();
+            let db_inner = db_c.clone();
+            rt_c.spawn(async move {
+                let result = tokio::task::spawn_blocking(move || {
+                    let stamp = Local::now().format("%Y%m%d_%H%M%S").to_string();
+                    if is_csv {
+                        let path = dir.join(format!("netpulse_{label}_{stamp}.csv"));
+                        export_period_csv(&db_inner, period, path).map(|p| p.display().to_string())
+                    } else {
+                        let path = dir.join(format!("netpulse_{label}_{stamp}.json"));
+                        export_period_json(&db_inner, period, label, path)
+                            .map(|p| p.display().to_string())
+                    }
+                })
+                .await;
+                let status = match result {
+                    Ok(Ok(path)) => format!("Exported report to {path}"),
+                    Ok(Err(e)) => format!("Export failed: {e}"),
+                    Err(e) => format!("Export task failed: {e}"),
+                };
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(w) = mw.upgrade() {
+                        w.set_export_status(SharedString::from(status));
+                    }
+                });
+            });
         });
     }
 
@@ -812,58 +1166,78 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mw_weak = main_window.as_weak();
         let db_c = db.clone();
         let settings_c = Arc::clone(&settings);
+        let rt_c = Arc::clone(&rt);
         main_window.on_backup_database(move || {
-            let dir = PathBuf::from(&settings_c.read().unwrap().default_export_dir);
-            let stamp = Local::now().format("%Y%m%d_%H%M%S");
-            let dest = dir.join(format!("netpulse_backup_{stamp}.sqlite"));
+            let dir = PathBuf::from(read_settings(&settings_c).default_export_dir);
             if let Some(w) = mw_weak.upgrade() {
-                match db_c.backup_to(&dest) {
-                    Ok(_) => w.set_export_status(SharedString::from(format!(
-                        "Database backed up to {}",
-                        dest.display()
-                    ))),
-                    Err(e) => {
-                        w.set_export_status(SharedString::from(format!("Backup failed: {e}")))
-                    }
-                }
+                w.set_export_status(SharedString::from("Creating consistent SQLite backup..."));
             }
+            let mw = mw_weak.clone();
+            let db_inner = db_c.clone();
+            rt_c.spawn(async move {
+                let result = tokio::task::spawn_blocking(move || {
+                    let stamp = Local::now().format("%Y%m%d_%H%M%S").to_string();
+                    let dest = dir.join(format!("netpulse_backup_{stamp}.sqlite"));
+                    match db_inner.backup_to(&dest) {
+                        Ok(()) => Ok(dest.display().to_string()),
+                        Err(e) => Err(e.to_string()),
+                    }
+                })
+                .await;
+                let status = match result {
+                    Ok(Ok(path)) => format!("Database backed up to {path}"),
+                    Ok(Err(e)) => format!("Backup failed: {e}"),
+                    Err(e) => format!("Backup task failed: {e}"),
+                };
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(w) = mw.upgrade() {
+                        w.set_export_status(SharedString::from(status));
+                    }
+                });
+            });
         });
     }
 
-    // 10. Wire Floating Widget Controls & Settings Persistence.
+    // 11. Wire Floating Widget Controls & Settings Persistence.
     {
         let widget_w = widget_window.as_weak();
         let settings_c = Arc::clone(&settings);
         let sp = settings_path.clone();
         main_window.on_apply_widget_settings(
             move |enabled, top, compact, opacity, locked, click_through| {
-                {
-                    let mut cfg = settings_c.write().unwrap();
+                let opacity = opacity.clamp(0.35, 1.0);
+                let mode = if compact {
+                    WidgetMode::Compact
+                } else {
+                    WidgetMode::Expanded
+                };
+                let size_preset = {
+                    let mut cfg = match settings_c.write() {
+                        Ok(guard) => guard,
+                        Err(poisoned) => poisoned.into_inner(),
+                    };
                     cfg.widget.enabled = enabled;
                     cfg.widget.always_on_top = top;
-                    cfg.widget.mode = if compact {
-                        WidgetMode::Compact
-                    } else {
-                        WidgetMode::Expanded
-                    };
-                    cfg.widget.opacity = opacity.clamp(0.35, 1.0);
+                    cfg.widget.mode = mode;
+                    cfg.widget.opacity = opacity;
                     cfg.widget.locked = locked;
                     cfg.widget.click_through = click_through;
-                    let _ = cfg.save_to_path(&sp);
-                }
+                    let preset = cfg.widget.size_preset;
+                    if let Err(e) = cfg.save_to_path(&sp) {
+                        error!("Failed to save widget settings: {e}");
+                    }
+                    preset
+                };
                 if let Some(ww) = widget_w.upgrade() {
-                    let mode = if compact {
-                        WidgetMode::Compact
-                    } else {
-                        WidgetMode::Expanded
-                    };
-                    let (w, h) = WidgetSizePreset::Medium.dimensions(mode);
+                    let (w, h) = size_preset.dimensions(mode);
                     ww.window().set_size(PhysicalSize::new(w, h));
                     ww.set_compact_mode(compact);
-                    ww.set_opacity_level(opacity.clamp(0.35, 1.0));
+                    ww.set_opacity_level(opacity);
                     ww.set_locked(locked);
+                    ww.set_keep_on_top(top);
                     if enabled {
                         let _ = ww.show();
+                        schedule_widget_styles(top, opacity, click_through);
                     } else {
                         let _ = ww.hide();
                     }
@@ -885,19 +1259,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                   notify_disc,
                   notify_lat,
                   lat_ms| {
-                let mut cfg = settings_c.write().unwrap();
-                cfg.speed_unit = SpeedUnit::from_index(unit_idx);
-                cfg.sampling_interval_ms = (interval_ms as u64).clamp(500, 5000);
-                cfg.retention_days = (retention_days as u32).clamp(7, 3650);
-                cfg.start_with_windows = startup;
-                cfg.minimize_to_tray_on_close = tray_close;
-                cfg.notifications.enabled = notify_en;
-                cfg.notifications.on_disconnect = notify_disc;
-                cfg.notifications.on_high_latency = notify_lat;
-                cfg.notifications.high_latency_threshold_ms = (lat_ms as f64).clamp(20.0, 2000.0);
-                let _ = set_start_with_windows(startup);
-                if let Err(e) = cfg.save_to_path(&sp) {
-                    error!("Failed to save settings: {e}");
+                {
+                    let mut cfg = match settings_c.write() {
+                        Ok(guard) => guard,
+                        Err(poisoned) => poisoned.into_inner(),
+                    };
+                    cfg.speed_unit = SpeedUnit::from_index(unit_idx);
+                    cfg.sampling_interval_ms = (interval_ms as u64).clamp(500, 5000);
+                    cfg.retention_days = (retention_days as u32).clamp(7, 3650);
+                    cfg.start_with_windows = startup;
+                    cfg.minimize_to_tray_on_close = tray_close;
+                    cfg.notifications.enabled = notify_en;
+                    cfg.notifications.on_disconnect = notify_disc;
+                    cfg.notifications.on_high_latency = notify_lat;
+                    cfg.notifications.high_latency_threshold_ms =
+                        (lat_ms as f64).clamp(20.0, 2000.0);
+                    if let Err(e) = cfg.save_to_path(&sp) {
+                        error!("Failed to save settings: {e}");
+                    }
+                }
+                if let Err(e) = set_start_with_windows(startup) {
+                    error!("Failed to update Windows startup registration: {e}");
                 }
             },
         );
@@ -910,11 +1292,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let sp = settings_path.clone();
         main_window.on_toggle_notifications(move || {
             let now_enabled = {
-                let mut cfg = settings_c.write().unwrap();
+                let mut cfg = match settings_c.write() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
                 cfg.notifications.enabled = !cfg.notifications.enabled;
-                cfg.notifications.enabled
+                let enabled = cfg.notifications.enabled;
+                if let Err(e) = cfg.save_to_path(&sp) {
+                    error!("Failed to save notification preference: {e}");
+                }
+                enabled
             };
-            let _ = settings_c.read().unwrap().save_to_path(&sp);
             if let Some(w) = mw_weak.upgrade() {
                 w.set_notify_enabled(now_enabled);
             }
@@ -926,52 +1314,95 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let sp = settings_path.clone();
         main_window.on_toggle_theme(move || {
             let now_dark = {
-                let mut cfg = settings_c.write().unwrap();
+                let mut cfg = match settings_c.write() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
                 cfg.theme = if cfg.theme.as_str() == "daylight_light" {
                     "navy_dark".to_string()
                 } else {
                     "daylight_light".to_string()
                 };
-                cfg.theme.as_str() != "daylight_light"
+                let dark = cfg.theme.as_str() != "daylight_light";
+                if let Err(e) = cfg.save_to_path(&sp) {
+                    error!("Failed to save theme preference: {e}");
+                }
+                dark
             };
-            let _ = settings_c.read().unwrap().save_to_path(&sp);
             if let Some(w) = mw_weak.upgrade() {
                 w.global::<Palette>().set_dark(now_dark);
             }
         });
     }
 
-    // Widget "Open Dashboard" button brings main window back to front
+    // Widget "Open Dashboard" action brings main window back to front.
     {
         let mw_weak = main_window.as_weak();
         widget_window.on_open_dashboard(move || {
             if let Some(mw) = mw_weak.upgrade() {
                 let _ = mw.show();
+                mw.window().set_minimized(false);
             }
         });
     }
 
-    // Initialize dashboard usage card with real Today rows from SQLite.
-    main_window.invoke_select_usage_tab(0);
-    main_window.invoke_select_analytics_period(0, SharedString::from(""), SharedString::from(""));
+    // Initialize dashboard usage card and statistics page with real SQLite rows.
+    main_window.invoke_select_usage_tab(main_window.get_usage_tab());
+    main_window.invoke_select_analytics_period(
+        main_window.get_analytics_period_index(),
+        SharedString::from(""),
+        SharedString::from(""),
+    );
 
-    // 11. Run main Slint UI event loop; perform graceful shutdown on exit.
+    // 12. Run main Slint UI event loop; perform graceful shutdown on exit.
     let start_minimized = std::env::args().any(|a| a == "--minimized")
-        || settings.read().unwrap().start_minimized_to_tray;
-    if !start_minimized {
-        main_window.show()?;
+        || read_settings(&settings).start_minimized_to_tray;
+    main_window.show()?;
+    if start_minimized {
+        main_window.window().set_minimized(true);
     }
 
     slint::run_event_loop()?;
 
-    // Graceful shutdown: stop monitor loop & flush pending SQLite batch writes cleanly.
+    // Graceful shutdown: stop monitor loop, wait for it to exit, then drain + flush
+    // every pending SQLite write before the process exits.
     info!("Shutting down NetPulse gracefully...");
-    shutdown_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+    shutdown_flag.store(true, Ordering::SeqCst);
     rt.block_on(async {
+        let _ = tokio::time::timeout(Duration::from_secs(7), monitor_handle).await;
         db_writer.shutdown().await;
     });
     info!("NetPulse exited cleanly.");
     Ok(())
+}
+
+fn read_settings(settings: &Arc<RwLock<AppSettings>>) -> AppSettings {
+    match settings.read() {
+        Ok(guard) => guard.clone(),
+        Err(poisoned) => poisoned.into_inner().clone(),
+    }
+}
+
+fn format_speed(unit: SpeedUnit, bytes_per_sec: f64) -> String {
+    let (value, label) = unit.format_bytes_per_sec(bytes_per_sec);
+    format!("{value} {label}")
+}
+
+fn format_isp_label(info: &IpInfo) -> String {
+    let org = info.org.trim();
+    let city = info.city.trim();
+    match (org.is_empty(), city.is_empty()) {
+        (true, true) => {
+            if info.ip.trim().is_empty() {
+                "Unknown ISP".to_string()
+            } else {
+                info.ip.trim().to_string()
+            }
+        }
+        (false, true) => org.to_string(),
+        (true, false) => city.to_string(),
+        (false, false) => format!("{org} ({city})"),
+    }
 }
 
 /// Splits a measurement series into the newest half and previous half averages

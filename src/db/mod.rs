@@ -107,20 +107,43 @@ impl Database {
         Ok(result.eq_ignore_ascii_case("ok"))
     }
 
-    /// Online atomic SQLite backup using the SQLite Backup API.
+    /// Online atomic SQLite backup using the SQLite Backup API. Writes to a temporary
+    /// sibling file, verifies its integrity, then atomically renames it into place so a
+    /// crash or full disk never leaves a half-written backup at the destination path.
     pub fn backup_to(&self, dest: impl AsRef<Path>) -> Result<()> {
         let dest = dest.as_ref();
         if let Some(parent) = dest.parent() {
             std::fs::create_dir_all(parent)?;
         }
+        let tmp = dest.with_extension("sqlite.tmp");
+        let _ = std::fs::remove_file(&tmp);
         let src = self.connect()?;
-        let mut dst = Connection::open(dest)?;
-        let backup = Backup::new(&src, &mut dst)?;
-        backup.run_to_completion(100, std::time::Duration::from_millis(10), None)?;
+        {
+            let mut dst = Connection::open(&tmp)?;
+            {
+                let backup = Backup::new(&src, &mut dst)?;
+                backup.run_to_completion(100, std::time::Duration::from_millis(10), None)?;
+            }
+            let integrity: String =
+                dst.query_row("PRAGMA integrity_check;", [], |row| row.get(0))?;
+            if !integrity.eq_ignore_ascii_case("ok") {
+                drop(dst);
+                let _ = std::fs::remove_file(&tmp);
+                return Err(NetPulseError::Validation(format!(
+                    "Backup failed integrity check: {integrity}"
+                )));
+            }
+        }
+        if dest.exists() {
+            std::fs::remove_file(dest)?;
+        }
+        std::fs::rename(&tmp, dest)?;
         Ok(())
     }
 
-    /// Validates a backup SQLite file before restoring it safely over the active database.
+    /// Validates a backup SQLite file before restoring it over the active database.
+    /// Checks integrity and required schema tables, then copies via the SQLite Backup
+    /// API into the live database inside a single write transaction.
     pub fn restore_from(&self, src_backup: impl AsRef<Path>) -> Result<()> {
         let src_backup = src_backup.as_ref();
         if !src_backup.exists() {
@@ -136,6 +159,16 @@ impl Database {
             return Err(NetPulseError::Validation(format!(
                 "Backup failed integrity check: {integrity}"
             )));
+        }
+        let has_migrations: i64 = check_conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='schema_migrations'",
+            [],
+            |row| row.get(0),
+        )?;
+        if has_migrations == 0 {
+            return Err(NetPulseError::Validation(
+                "Backup is not a NetPulse database (missing schema_migrations)".into(),
+            ));
         }
 
         let mut dst = self.connect()?;

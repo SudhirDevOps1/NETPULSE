@@ -161,7 +161,7 @@ impl NetworkMonitorEngine {
         settings: Arc<RwLock<AppSettings>>,
         db_writer: BatchWriterHandle,
         notifier: Arc<crate::notifications::NotificationEngine>,
-    ) {
+    ) -> tokio::task::JoinHandle<()> {
         let state = Arc::clone(&self.state);
         let tx = self.tx.clone();
         let shutdown = Arc::clone(&self.shutdown);
@@ -276,14 +276,17 @@ impl NetworkMonitorEngine {
 
                 // 2b. Wi-Fi enrichment: SSID, band and signal strength from the native WLAN API
                 //     (queried only while a Wi-Fi adapter is active; skipped on wired links).
-                let wifi_info: Option<types::WifiDetails> = if active
+                let wifi_info: Option<types::WifiDetails> = if let Some(wifi_adapter) = active
                     .as_ref()
-                    .is_some_and(|a| a.kind == types::AdapterKind::Wifi)
+                    .filter(|a| a.kind == types::AdapterKind::Wifi)
                 {
-                    tokio::task::spawn_blocking(crate::monitor::windows_api::query_wifi_details)
-                        .await
-                        .ok()
-                        .flatten()
+                    let description = wifi_adapter.description.clone();
+                    tokio::task::spawn_blocking(move || {
+                        crate::monitor::windows_api::query_wifi_details_for(&description)
+                    })
+                    .await
+                    .ok()
+                    .flatten()
                 } else {
                     None
                 };
@@ -344,12 +347,33 @@ impl NetworkMonitorEngine {
 
                     (dl, ul, rx_d, tx_d)
                 } else {
+                    // Keep the live graph honest when no adapter is up: push a zero sample so
+                    // the chart drops to zero instead of freezing on the last measured value.
+                    // It is kept out of SQLite (luid 0 has no network_interfaces row / FK).
+                    state.push_sample(TrafficSample {
+                        timestamp_ms: now_ms,
+                        local_date: local_date.clone(),
+                        local_hour,
+                        interface_luid: 0,
+                        download_bps: 0.0,
+                        upload_bps: 0.0,
+                        rx_bytes_delta: 0,
+                        tx_bytes_delta: 0,
+                        internet_reachable,
+                        latency_ms: last_latency,
+                    });
                     (0.0, 0.0, 0, 0)
                 };
 
                 // 4. Update shared snapshot & notify subscribers (main dashboard + desktop widget).
                 let snapshot = {
-                    let mut latest = state.latest.write().unwrap();
+                    let mut latest = match state.latest.write() {
+                        Ok(guard) => guard,
+                        Err(poisoned) => {
+                            warn!("Monitor snapshot lock was poisoned; recovering state");
+                            poisoned.into_inner()
+                        }
+                    };
                     latest.timestamp_utc = now_utc;
                     latest.active_adapter = active;
                     latest.all_adapters = adapters;
@@ -365,8 +389,14 @@ impl NetworkMonitorEngine {
                     latest.today_rx_bytes = latest.today_rx_bytes.saturating_add(rx_delta);
                     latest.today_tx_bytes = latest.today_tx_bytes.saturating_add(tx_delta);
                     latest.wifi_signal_pct = wifi_info.as_ref().map(|w| w.signal_pct);
-                    latest.wifi_band_ghz = wifi_info.as_ref().map(|w| w.band_ghz);
-                    latest.wifi_ssid = wifi_info.as_ref().map(|w| w.ssid.clone());
+                    latest.wifi_band_ghz = wifi_info
+                        .as_ref()
+                        .map(|w| w.band_ghz)
+                        .filter(|band| *band > 0.0);
+                    latest.wifi_ssid = wifi_info
+                        .as_ref()
+                        .map(|w| w.ssid.clone())
+                        .filter(|ssid| !ssid.is_empty());
 
                     let total_today_gb =
                         (latest.today_rx_bytes + latest.today_tx_bytes) as f64 / 1_073_741_824.0;
@@ -381,6 +411,6 @@ impl NetworkMonitorEngine {
             }
 
             info!("NetPulse background monitoring engine stopped cleanly");
-        });
+        })
     }
 }

@@ -4,9 +4,7 @@ use chrono::Utc;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tracing::info;
-#[cfg(windows)]
-use tracing::warn;
+use tracing::{info, warn};
 
 pub struct NotificationEngine {
     cooldowns: Mutex<HashMap<String, Instant>>,
@@ -49,7 +47,7 @@ impl NotificationEngine {
                 "adapter_changed",
                 "Active Network Adapter Changed",
                 &format!("NetPulse is now monitoring: {adapter_name}"),
-                15,
+                cfg.cooldown_seconds,
             );
         }
     }
@@ -97,18 +95,18 @@ impl NotificationEngine {
     }
 
     fn dispatch(&self, category: &str, title: &str, body: &str, cooldown_secs: u64) {
-        let should_send = {
-            let mut map = self.cooldowns.lock().unwrap();
-            let now = Instant::now();
-            if let Some(last) = map.get(category) {
-                if now.duration_since(*last) < Duration::from_secs(cooldown_secs) {
-                    false
-                } else {
-                    map.insert(category.to_string(), now);
-                    true
-                }
-            } else {
-                map.insert(category.to_string(), now);
+        let cooldown = Duration::from_secs(cooldown_secs);
+        let now = Instant::now();
+        // Check the cooldown without arming it first: it is only recorded after a
+        // successful toast delivery, so a transient OS notification failure does not
+        // suppress every retry for the whole cooldown window.
+        let should_send = match self.cooldowns.lock() {
+            Ok(map) => map
+                .get(category)
+                .map(|last| now.duration_since(*last) >= cooldown)
+                .unwrap_or(true),
+            Err(e) => {
+                warn!("Notification cooldown state was poisoned: {e}");
                 true
             }
         };
@@ -118,6 +116,11 @@ impl NotificationEngine {
         }
 
         let delivered = send_os_toast(title, body);
+        if delivered {
+            if let Ok(mut map) = self.cooldowns.lock() {
+                map.insert(category.to_string(), Instant::now());
+            }
+        }
         let _ = self.db_writer.send(BatchWriteCommand::NotificationRecord {
             timestamp_ms: Utc::now().timestamp_millis(),
             category: category.to_string(),

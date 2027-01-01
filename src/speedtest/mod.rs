@@ -65,12 +65,21 @@ pub async fn run_manual_speed_test(
         .await
         .map_err(|e| NetPulseError::Diagnostics(e.to_string()))??;
 
-    let latency_ms = ping_summary.avg_ms.unwrap_or(0.0);
+    let latency_ms = ping_summary.avg_ms.ok_or_else(|| {
+        NetPulseError::Diagnostics(format!(
+            "Latency probe failed for {} (no reply received)",
+            server.ping_host
+        ))
+    })?;
     let jitter_ms = ping_summary.jitter_ms.unwrap_or(0.0);
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(30))
-        .user_agent("NetPulse/1.0 (Windows; ManualSpeedTest)")
+        .user_agent(concat!(
+            "NetPulse/",
+            env!("CARGO_PKG_VERSION"),
+            " (Windows; ManualSpeedTest)"
+        ))
         .build()?;
 
     // 2. Measure HTTPS Download throughput
@@ -98,11 +107,14 @@ pub async fn run_manual_speed_test(
     let payload = vec![0x5Au8; upload_size];
     let ul_start = Instant::now();
     let ul_resp = client.post(&server.upload_url).body(payload).send().await?;
-    let bytes_uploaded = if ul_resp.status().is_success() {
-        upload_size as u64
-    } else {
-        0
-    };
+    let ul_status = ul_resp.status();
+    if !ul_status.is_success() {
+        return Err(NetPulseError::Diagnostics(format!(
+            "Upload endpoint returned HTTP {}",
+            ul_status.as_u16()
+        )));
+    }
+    let bytes_uploaded = upload_size as u64;
     let ul_secs = ul_start.elapsed().as_secs_f64().max(0.001);
     let upload_mbps = (bytes_uploaded as f64 * 8.0) / (ul_secs * 1_000_000.0);
 

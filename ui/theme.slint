@@ -1,24 +1,46 @@
+// NetPulse design tokens.
+// Dark ("Navy Nebula") is the default and matches docs/screenshots/dashboard.png.
+// Light ("Daylight") keeps the same layout with brighter surfaces.
 export global Palette {
-    // Dark (default "Neon Navy") vs Light theme switch, toggled from the top bar.
     in-out property <bool> dark: true;
 
-    out property <color> bg_root: root.dark ? #060918 : #eef2fb;
-    out property <color> bg_sidebar: root.dark ? #090e21 : #e6ebf7;
-    out property <color> bg_card: root.dark ? #0e1630 : #ffffff;
-    out property <color> bg_card_elevated: root.dark ? #141f42 : #f3f6fd;
-    out property <color> bg_chart: root.dark ? #080d20 : #f6f8fe;
-    out property <color> border_subtle: root.dark ? #23325e : #d4dcee;
-    out property <color> border_glow: root.dark ? #2f55a4 : #7ea4ee;
-    out property <color> chip_bg: root.dark ? #141f42 : #e8edf9;
+    // ---- Surfaces ----
+    out property <color> bg_root: root.dark ? #050916 : #e9edf7;
+    out property <color> bg_panel: root.dark ? #080a1d : #f4f6fc;
+    out property <brush> bg_sidebar: root.dark ? @linear-gradient(180deg, #080b20 0%, #0b0d26 55%, #0c0e28 100%) : @linear-gradient(180deg, #eef1fa 0%, #e7ebf6 100%);
+    out property <color> bg_card: root.dark ? #0b0d24 : #ffffff;
+    out property <color> bg_card_elevated: root.dark ? #111530 : #f1f4fc;
+    out property <color> bg_chart: root.dark ? #090b20 : #f7f9ff;
+    out property <color> bg_input: root.dark ? #0d1028 : #ffffff;
+    out property <color> bg_tile: root.dark ? #0e1226 : #f2f5fd;
 
-    out property <color> text_primary: root.dark ? #f1f5ff : #101733;
-    out property <color> text_secondary: root.dark ? #8ea0c8 : #4c5c85;
-    out property <color> text_muted: root.dark ? #5d6f96 : #8291b5;
+    // ---- Borders ----
+    out property <color> border_panel: root.dark ? #23264d : #cfd6ea;
+    out property <color> border_subtle: root.dark ? #1a1e40 : #d7deef;
+    out property <color> border_glow: root.dark ? #2a3f8f : #7ea4ee;
+    out property <color> border_card_hover: root.dark ? #303a78 : #a9b9e8;
+    out property <color> divider: root.dark ? #252a4a : #dde3f1;
+    out property <color> chip_bg: root.dark ? #111530 : #e8edf9;
 
-    out property <color> accent_blue: root.dark ? #1d8cff : #1663d6;
-    out property <color> accent_purple: root.dark ? #9d4ede : #7a2fd0;
-    out property <color> accent_emerald: root.dark ? #10b981 : #0b9e6d;
+    // ---- Text ----
+    out property <color> text_primary: root.dark ? #f7faff : #111936;
+    out property <color> text_secondary: root.dark ? #a8b1ce : #4c5c85;
+    out property <color> text_muted: root.dark ? #7480a3 : #7f8db0;
+
+    // ---- Accents ----
+    out property <color> accent_blue: root.dark ? #1c8cff : #1668e3;
+    out property <color> accent_blue_deep: root.dark ? #0f6ff0 : #0d55c4;
+    out property <color> accent_cyber: root.dark ? #2fd6ff : #0a9fd0;
+    out property <color> accent_purple: root.dark ? #9b45f5 : #7a2fd0;
+    out property <color> accent_violet: root.dark ? #b86bff : #9a55e6;
+    out property <color> accent_emerald: root.dark ? #22e39a : #0b9e6d;
+    out property <color> accent_green_text: root.dark ? #3af2b6 : #079a6c;
     out property <color> accent_amber: root.dark ? #f59e0b : #d48706;
-    out property <color> accent_red: root.dark ? #ef4444 : #d63b3b;
-    out property <color> accent_yellow: root.dark ? #fbbf24 : #c99a06;
+    out property <color> accent_orange: root.dark ? #ff9a2e : #e07a10;
+    out property <color> accent_red: root.dark ? #ff5a6a : #d63b3b;
+    out property <color> accent_yellow: root.dark ? #ffd43b : #c99a06;
+
+    // ---- Graph legend ----
+    out property <color> legend_download: root.dark ? #1a9bff : #1668e3;
+    out property <color> legend_upload: root.dark ? #a437f7 : #7a2fd0;
 }
